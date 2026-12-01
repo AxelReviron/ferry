@@ -1,3 +1,4 @@
 fn main() {
-    println!("Hello, world!");
+    "42".parse::<u32>()
+        .unwrap();
 }
