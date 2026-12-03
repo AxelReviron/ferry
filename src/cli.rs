@@ -1,0 +1,175 @@
+use clap::{Parser, Subcommand, ValueEnum};
+use std::fmt;
+use std::fmt::Formatter;
+
+#[derive(Parser)]
+#[command(version, about)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum Command {
+    /// Create a new project
+    New {
+        name: String,
+        #[arg(short, long, value_enum, default_value_t = Database::Postgres)]
+        db: Database,
+    },
+    /// Start existing project
+    Up,
+    /// Stop existing project
+    Down,
+}
+
+#[derive(ValueEnum, Clone, Debug, PartialEq)]
+#[value(rename_all = "lower")]
+pub enum Database {
+    Postgres,
+    MySql,
+    MariaDb,
+}
+
+impl fmt::Display for Database {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}",
+            self.to_possible_value()
+                .expect("case of Database enum should not be skipped")
+                .get_name()
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::error::ErrorKind;
+    use std::assert_matches;
+
+    fn parse_cli_args(args: &[&str]) -> Result<Cli, clap::Error> {
+        let mut full_args: Vec<&str> = vec![env!("CARGO_PKG_NAME")];
+        full_args.extend_from_slice(args);
+
+        Cli::try_parse_from(full_args)
+    }
+
+    /// If panicked, print the clap error message that the user would see
+    fn unwrap_or_panic(result: Result<Cli, clap::Error>) -> Cli {
+        result.unwrap_or_else(|e: clap::Error| panic!("{e}"))
+    }
+
+    #[test]
+    fn verify_cli() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn database_displays_its_cli_name() {
+        assert_eq!(Database::Postgres.to_string(), "postgres");
+        assert_eq!(Database::MySql.to_string(), "mysql");
+        assert_eq!(Database::MariaDb.to_string(), "mariadb");
+    }
+
+    #[test]
+    fn it_accepts_up() {
+        let command: &str = "up";
+
+        let cli: Cli = unwrap_or_panic(parse_cli_args(&[command]));
+
+        assert_matches!(cli.command, Command::Up);
+    }
+
+    #[test]
+    fn it_accepts_down() {
+        let command: &str = "down";
+
+        let cli: Cli = unwrap_or_panic(parse_cli_args(&[command]));
+
+        assert_matches!(cli.command, Command::Down);
+    }
+
+    #[test]
+    fn it_accepts_app_name_without_db_argument() {
+        let app_name: &str = "demo";
+        let command: &str = "new";
+
+        let cli: Cli = unwrap_or_panic(parse_cli_args(&[command, app_name]));
+
+        let Command::New { name, db } = cli.command else {
+            panic!("expected {} got {:?}", command, cli.command)
+        };
+
+        assert_eq!(name, app_name);
+        assert_eq!(db, Database::Postgres);
+    }
+
+    #[test]
+    fn it_accepts_app_name_with_db_as_long_argument() {
+        let app_name: &str = "demo";
+        let command: &str = "new";
+
+        let cli: Cli = unwrap_or_panic(parse_cli_args(&[command, app_name, "--db", "mariadb"]));
+
+        let Command::New { name, db } = cli.command else {
+            panic!("expected {} got {:?}", command, cli.command)
+        };
+
+        assert_eq!(name, app_name);
+        assert_eq!(db, Database::MariaDb);
+    }
+
+    #[test]
+    fn it_accepts_app_name_with_db_as_short_argument() {
+        let app_name: &str = "demo";
+        let command: &str = "new";
+
+        let cli: Cli = unwrap_or_panic(parse_cli_args(&[command, app_name, "-d", "mariadb"]));
+
+        let Command::New { name, db } = cli.command else {
+            panic!("expected {} got {:?}", command, cli.command)
+        };
+
+        assert_eq!(name, app_name);
+        assert_eq!(db, Database::MariaDb);
+    }
+
+    #[test]
+    fn it_does_not_accept_with_unknown_args() {
+        let Err(error) = parse_cli_args(&["new", "demo", "--database"]) else {
+            panic!("should not accept --database argument")
+        };
+
+        assert_eq!(error.kind(), ErrorKind::UnknownArgument);
+    }
+
+    #[test]
+    fn it_does_not_accept_with_invalid_value() {
+        let Err(error) = parse_cli_args(&["new", "demo", "--db", "oracle"]) else {
+            panic!("should not accept oracle value")
+        };
+
+        assert_eq!(error.kind(), ErrorKind::InvalidValue);
+    }
+
+    #[test]
+    fn it_does_not_accept_with_invalid_subcommand() {
+        let Err(error) = parse_cli_args(&["create", "demo"]) else {
+            panic!("should not accept create argument")
+        };
+
+        assert_eq!(error.kind(), ErrorKind::InvalidSubcommand);
+    }
+
+    #[test]
+    fn it_does_not_accept_with_missing_required_argument() {
+        let Err(error) = parse_cli_args(&["new"]) else {
+            panic!("should not accept with missing required argument")
+        };
+
+        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
+    }
+}
