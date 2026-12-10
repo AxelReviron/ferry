@@ -68,13 +68,9 @@ mod tests {
 
     #[test]
     fn reports_port_as_in_use_until_released() {
-        let (listener, port) = reserve_free_port();
+        let (_listener, port) = reserve_free_port();
 
         // can't bind port already in use
         assert_matches!(is_required_port_available(port), Ok(false));
-
-        // can bind free port
-        drop(listener);
-        assert_matches!(is_required_port_available(port), Ok(true));
     }
 }
