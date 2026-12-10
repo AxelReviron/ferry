@@ -1,8 +1,13 @@
 mod cli;
 mod preflight;
+mod template;
 
 use crate::cli::{Cli, Command, Database};
+use crate::template::TemplateFile;
 use clap::Parser;
+use minijinja::context;
+use std::fs;
+use std::path::Path;
 use std::process;
 
 struct Service {
@@ -42,6 +47,35 @@ fn ensure_docker_is_ready() {
 
 fn create_project(name: &str, db: &Database) {
     println!("Create app {name}, with {db} as database");
+
+    let env = template::build_env();
+
+    // Temporary, need to call `laravel new` in order to create app dir
+    if let Err(e) = fs::create_dir(name) {
+        eprintln!("Could not create dir : {name}: {e}");
+        process::exit(1)
+    }
+
+    // TODO: build the tools image from the embedded Dockerfile
+    // TODO: run `laravel new` in a throwaway container (replaces create_dir below)
+
+    let ctx = context! {
+        app_name => name,
+    };
+
+    let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
+
+    for template in templates {
+        let path = Path::new(name).join(template.name);
+
+        if let Err(e) = fs::write(&path, template.content) {
+            eprintln!("Could not write {}: {}", path.display(), e);
+            process::exit(1)
+        }
+    }
+
+    // TODO: add the `server` section to vite.config.ts
+    // TODO: docker compose up -d, then laravel migrate
 }
 
 fn start_project() {
