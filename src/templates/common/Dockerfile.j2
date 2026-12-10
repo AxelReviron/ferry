@@ -1,0 +1,15 @@
+ARG NODE_VERSION=26
+
+FROM node:${NODE_VERSION}-trixie-slim AS node
+
+FROM rust:1.99-trixie
+
+COPY --from=node /usr/local/ /usr/local/
+
+RUN curl -fsSL https://laravel.com/install.sh | sh
+
+ENV PATH="/root/.laravel/bin:${PATH}"
+
+WORKDIR /app
+
+CMD ["laravel", "dev"]

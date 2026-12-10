@@ -1,0 +1,50 @@
+name: {{ app_name }}
+
+services:
+  app:
+    build: .
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+      - "5173:5173"
+    environment:
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=8000
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/laravel
+    volumes:
+      - .:/app
+      - cargo_registry:/usr/local/cargo/registry
+      - cargo_build:/usr/local/cargo/build
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://127.0.0.1:8000/up" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  db:
+    image: postgres:19
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=laravel
+    volumes:
+      - /postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d laravel"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres_data:
+  cargo_registry:
+    name:
+      laravel-rust-cargo-registry
+  cargo_build:
+    name: laravel-rust-cargo-build
+
+  # TODO: Others services
