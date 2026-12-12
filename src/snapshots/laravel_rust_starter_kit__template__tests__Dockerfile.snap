@@ -14,6 +14,8 @@ RUN curl -fsSL https://laravel.com/install.sh | sh
 
 ENV PATH="/root/.laravel/bin:${PATH}"
 
+ENV HOME=/tmp
+
 WORKDIR /app
 
 CMD ["laravel", "dev"]

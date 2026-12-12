@@ -8,8 +8,12 @@ use clap::{Parser, ValueEnum};
 use cliclack::Select;
 use minijinja::context;
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use std::process;
+use std::process::Stdio;
+
+const TOOLS_IMG_NAME: &str = "laravel-rust-starter-kit-tools";
 
 struct Service {
     name: String,
@@ -36,13 +40,11 @@ fn main() {
 
 fn ensure_docker_is_ready() {
     if !preflight::is_docker_running() {
-        eprintln!("Docker is not installed or not running");
-        process::exit(1)
+        fail("Docker is not installed or not running");
     }
 
     if !preflight::is_docker_compose_installed() {
-        eprintln!("Docker compose v2 is not installed");
-        process::exit(1)
+        fail("Docker compose v2 is not installed");
     }
 }
 
@@ -53,11 +55,9 @@ fn create_project(name: Option<String>, db: Option<Database>) {
 
     // Temporary, need to call `laravel new` in order to create app dir
     if let Err(e) = fs::create_dir(&name) {
-        eprintln!("Could not create directory {name}: {e}");
-        process::exit(1)
+        fail(&format!("Could not create directory {name}: {e}"));
     }
 
-    // TODO: build the tools image from the embedded Dockerfile
     // TODO: run `laravel new` in a throwaway container (replaces create_dir)
 
     let ctx = context! {
@@ -66,12 +66,15 @@ fn create_project(name: Option<String>, db: Option<Database>) {
 
     let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
 
+    if let Err(e) = build_tools_img(&templates) {
+        fail(&format!("Could not build the tools image: {e}"));
+    }
+
     for template in templates {
         let path = Path::new(&name).join(template.name);
 
         if let Err(e) = fs::write(&path, template.content) {
-            eprintln!("Could not write {}: {}", path.display(), e);
-            process::exit(1)
+            fail(&format!("Could not write {}: {}", path.display(), e));
         }
     }
 
@@ -88,19 +91,16 @@ fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Databas
             .validate(|input: &String| validate_app_name(input))
             .interact()
             .unwrap_or_else(|e| {
-                eprintln!("Could not get app name: {e}");
-                process::exit(1)
+                fail(&format!("Could not get app name: {e}"));
             })
     });
 
     if let Err(message) = validate_app_name(&name) {
-        eprintln!("{message}");
-        process::exit(1)
+        fail(&message);
     }
 
     if Path::new(&name).exists() {
-        eprintln!("A directory named {name} already exists");
-        process::exit(1)
+        fail(&format!("A directory named {name} already exists"));
     }
 
     let db: Database = db.unwrap_or_else(|| {
@@ -111,8 +111,7 @@ fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Databas
         }
 
         select.interact().unwrap_or_else(|e| {
-            eprintln!("Could not get database: {e}");
-            process::exit(1)
+            fail(&format!("Could not get database: {e}"));
         })
     });
 
@@ -129,15 +128,51 @@ fn validate_app_name(name: &str) -> Result<(), String> {
         .next()
         .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
     {
-        return Err("The application name must start with a lowercase letter or a digit".to_string());
+        return Err(
+            "The application name must start with a lowercase letter or a digit".to_string(),
+        );
     }
 
     if !name
         .chars()
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
     {
-        return Err("The application name can only contain lowercase letters, digits, - and _".to_string());
+        return Err(
+            "The application name can only contain lowercase letters, digits, - and _".to_string(),
+        );
     }
+
+    Ok(())
+}
+
+fn build_tools_img(templates: &[TemplateFile]) -> std::io::Result<()> {
+    let dockerfile = templates
+        .iter()
+        .find(|file| file.name == "Dockerfile")
+        .expect("the Dockerfile template should exist");
+
+    let spinner = cliclack::spinner();
+    spinner.start("Creating tools image...");
+
+    let mut child = process::Command::new("docker")
+        .args(["build", "-t", TOOLS_IMG_NAME, "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    {
+        let mut stdin = child.stdin.take().expect("stdin should be piped");
+        stdin.write_all(dockerfile.content.as_bytes())?;
+    }
+
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        spinner.error("Could not build the tools image");
+        fail(&String::from_utf8_lossy(&output.stderr));
+    }
+
+    spinner.stop("Builder image created");
 
     Ok(())
 }
@@ -158,18 +193,15 @@ fn start_project() {
         match preflight::is_required_port_available(service.port) {
             Ok(true) => (),
             Ok(false) => {
-                eprintln!(
+                fail(&format!(
                     "{} requires port {} which is already in use",
                     service.name, service.port
-                );
-                process::exit(1)
+                ));
             }
-            Err(e) => {
-                eprintln!(
-                    "Warning: Could not check port {} for {}: {}",
-                    service.port, service.name, e
-                );
-            }
+            Err(e) => warning(&format!(
+                "Could not check port {} for {}: {}",
+                service.port, service.name, e
+            )),
         }
     }
 
@@ -178,6 +210,15 @@ fn start_project() {
 
 fn stop_project() {
     println!("Down");
+}
+
+fn fail(message: &str) -> ! {
+    let _ = cliclack::log::error(message);
+    process::exit(1)
+}
+
+fn warning(message: &str) {
+    let _ = cliclack::log::warning(message);
 }
 
 #[cfg(test)]
@@ -205,5 +246,4 @@ mod tests {
             );
         }
     }
-
 }
