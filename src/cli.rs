@@ -13,9 +13,9 @@ pub struct Cli {
 pub enum Command {
     /// Create a new project
     New {
-        name: String,
-        #[arg(short, long, value_enum, default_value_t = Database::Postgres)]
-        db: Database,
+        name: Option<String>,
+        #[arg(short, long, value_enum)]
+        db: Option<Database>,
     },
     /// Start existing project
     Up,
@@ -23,7 +23,7 @@ pub enum Command {
     Down,
 }
 
-#[derive(ValueEnum, Clone, Debug, PartialEq)]
+#[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
 #[value(rename_all = "lower")]
 pub enum Database {
     Postgres,
@@ -103,8 +103,8 @@ mod tests {
             panic!("expected {} got {:?}", command, cli.command)
         };
 
-        assert_eq!(name, app_name);
-        assert_eq!(db, Database::Postgres);
+        assert_eq!(name, Some(app_name.to_string()));
+        assert_eq!(db, None);
     }
 
     #[test]
@@ -118,8 +118,8 @@ mod tests {
             panic!("expected {} got {:?}", command, cli.command)
         };
 
-        assert_eq!(name, app_name);
-        assert_eq!(db, Database::MariaDb);
+        assert_eq!(name, Some(app_name.to_string()));
+        assert_eq!(db, Some(Database::MariaDb));
     }
 
     #[test]
@@ -133,8 +133,8 @@ mod tests {
             panic!("expected {} got {:?}", command, cli.command)
         };
 
-        assert_eq!(name, app_name);
-        assert_eq!(db, Database::MariaDb);
+        assert_eq!(name, Some(app_name.to_string()));
+        assert_eq!(db, Some(Database::MariaDb));
     }
 
     #[test]
@@ -162,14 +162,5 @@ mod tests {
         };
 
         assert_eq!(error.kind(), ErrorKind::InvalidSubcommand);
-    }
-
-    #[test]
-    fn it_does_not_accept_with_missing_required_argument() {
-        let Err(error) = parse_cli_args(&["new"]) else {
-            panic!("should not accept with missing required argument")
-        };
-
-        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
     }
 }
