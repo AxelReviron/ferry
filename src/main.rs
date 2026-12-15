@@ -7,11 +7,12 @@ use crate::template::TemplateFile;
 use clap::{Parser, ValueEnum};
 use cliclack::Select;
 use minijinja::context;
-use std::fs;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process;
 use std::process::Stdio;
+use std::{env, fs};
 
 const TOOLS_IMG_NAME: &str = "laravel-rust-starter-kit-tools";
 
@@ -53,13 +54,6 @@ fn create_project(name: Option<String>, db: Option<Database>) {
 
     let env = template::build_env();
 
-    // Temporary, need to call `laravel new` in order to create app dir
-    if let Err(e) = fs::create_dir(&name) {
-        fail(&format!("Could not create directory {name}: {e}"));
-    }
-
-    // TODO: run `laravel new` in a throwaway container (replaces create_dir)
-
     let ctx = context! {
         app_name => &name,
     };
@@ -68,6 +62,22 @@ fn create_project(name: Option<String>, db: Option<Database>) {
 
     if let Err(e) = build_tools_img(&templates) {
         fail(&format!("Could not build the tools image: {e}"));
+    }
+
+    let current_dir = env::current_dir()
+        .unwrap_or_else(|e| fail(&format!("Could not get current directory path: {e}")));
+
+    let volume = format!("{}:/app", current_dir.display());
+
+    let current_dir_meta = fs::metadata(&current_dir)
+        .unwrap_or_else(|e| fail(&format!("Could not get user id and group: {e}")));
+
+    let uid = current_dir_meta.uid();
+    let gid = current_dir_meta.gid();
+    let user = format!("{uid}:{gid}");
+
+    if let Err(e) = run_laravel_new(&name, &volume, &user) {
+        fail(&format!("Could not create the Laravel application: {e}"));
     }
 
     for template in templates {
@@ -172,7 +182,55 @@ fn build_tools_img(templates: &[TemplateFile]) -> std::io::Result<()> {
         fail(&String::from_utf8_lossy(&output.stderr));
     }
 
-    spinner.stop("Builder image created");
+    spinner.stop("Tools image created");
+
+    Ok(())
+}
+
+fn run_laravel_new(name: &str, volume: &str, user: &str) -> std::io::Result<()> {
+    let multi = cliclack::multi_progress("Creating Laravel application");
+    let spinner = multi.add(cliclack::spinner());
+    spinner.start("Installing...");
+
+    let mut child = process::Command::new("docker")
+        .args([
+            "run",
+            "--rm",
+            "-v",
+            volume,
+            "-w",
+            "/app",
+            "--user",
+            user,
+            TOOLS_IMG_NAME,
+            "laravel",
+            "new",
+            name,
+            "--rust",
+        ])
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    let stderr = child.stderr.take().expect("stderr should be piped");
+
+    for line in BufReader::new(stderr).lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        multi.println(line);
+    }
+
+    let output = child.wait()?;
+
+    if !output.success() {
+        spinner.error("Installation failed");
+        multi.error("Could not create the Laravel application");
+        fail("See the output above for details");
+    }
+
+    spinner.stop("Installed");
+    multi.stop();
 
     Ok(())
 }
