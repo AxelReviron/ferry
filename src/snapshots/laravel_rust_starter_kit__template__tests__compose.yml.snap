@@ -36,7 +36,7 @@ services:
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=laravel
     volumes:
-      - /postgres_data:/var/lib/postgresql
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d laravel"]
       interval: 5s
@@ -46,9 +46,8 @@ services:
 volumes:
   postgres_data:
   cargo_registry:
-    name:
-      laravel-rust-cargo-registry
+    external: true
+    name: laravel-rust-cargo-registry
   cargo_build:
+    external: true
     name: laravel-rust-cargo-build
-
-  # TODO: Others services

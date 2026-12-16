@@ -14,8 +14,8 @@ services:
       - DATABASE_URL=postgres://postgres:postgres@db:5432/laravel
     volumes:
       - .:/app
-      - cargo_registry:/usr/local/cargo/registry
-      - cargo_build:/usr/local/cargo/build
+      - cargo_registry:{{ cargo_registry_volume_path }}
+      - cargo_build:{{ cargo_build_volume_path }}
     depends_on:
       db:
         condition: service_healthy
@@ -32,7 +32,7 @@ services:
       - POSTGRES_PASSWORD=postgres
       - POSTGRES_DB=laravel
     volumes:
-      - /postgres_data:/var/lib/postgresql
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d laravel"]
       interval: 5s
@@ -42,9 +42,8 @@ services:
 volumes:
   postgres_data:
   cargo_registry:
-    name:
-      laravel-rust-cargo-registry
+    external: true
+    name: {{ cargo_registry_volume_name }}
   cargo_build:
-    name: laravel-rust-cargo-build
-
-  # TODO: Others services
+    external: true
+    name: {{ cargo_build_volume_name }}

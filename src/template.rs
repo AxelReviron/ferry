@@ -1,4 +1,4 @@
-use minijinja::{Environment, UndefinedBehavior, Value};
+use minijinja::{Environment, UndefinedBehavior, Value, context};
 use rust_embed::Embed;
 use std::path::Path;
 use std::str;
@@ -57,21 +57,26 @@ fn add_templates(env: &mut Environment) {
     }
 }
 
+pub fn build_context(app_name: &str) -> Value {
+    context! {
+        app_name => app_name,
+        laravel_cli_version => crate::LARAVEL_CLI_VERSION,
+        cargo_registry_volume_name => crate::CARGO_REGISTRY_VOLUME.name,
+        cargo_registry_volume_path => crate::CARGO_REGISTRY_VOLUME.path,
+        cargo_build_volume_name => crate::CARGO_BUILD_VOLUME.name,
+        cargo_build_volume_path => crate::CARGO_BUILD_VOLUME.path,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use minijinja::context;
 
     #[test]
     fn templates_are_successfully_rendered_with_context() {
         let env = build_env();
-
         let name = "my-app";
-
-        let ctx = context! {
-            app_name => name,
-        };
-
+        let ctx = build_context(name);
         let templates: Vec<TemplateFile> = render_templates(&env, &ctx);
 
         for template in templates {

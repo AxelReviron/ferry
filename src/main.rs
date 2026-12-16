@@ -6,7 +6,6 @@ use crate::cli::{Cli, Command, Database};
 use crate::template::TemplateFile;
 use clap::{Parser, ValueEnum};
 use cliclack::Select;
-use minijinja::context;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -14,12 +13,29 @@ use std::process;
 use std::process::Stdio;
 use std::{env, fs};
 
-const TOOLS_IMG_NAME: &str = "laravel-rust-starter-kit-tools";
+struct DockerVolume {
+    name: &'static str,
+    path: &'static str,
+}
 
 struct Service {
     name: String,
     port: u16,
 }
+
+const CARGO_REGISTRY_VOLUME: DockerVolume = DockerVolume {
+    name: "laravel-rust-cargo-registry",
+    path: "/usr/local/cargo/registry",
+};
+
+const CARGO_BUILD_VOLUME: DockerVolume = DockerVolume {
+    name: "laravel-rust-cargo-build",
+    path: "/usr/local/cargo/build",
+};
+
+const TOOLS_IMG_NAME: &str = "laravel-rust-starter-kit-tools";
+
+const LARAVEL_CLI_VERSION: &str = "0.5.5";
 
 fn main() {
     let cli = Cli::parse();
@@ -54,9 +70,7 @@ fn create_project(name: Option<String>, db: Option<Database>) {
 
     let env = template::build_env();
 
-    let ctx = context! {
-        app_name => &name,
-    };
+    let ctx = template::build_context(&name);
 
     let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
 
@@ -67,7 +81,7 @@ fn create_project(name: Option<String>, db: Option<Database>) {
     let current_dir = env::current_dir()
         .unwrap_or_else(|e| fail(&format!("Could not get current directory path: {e}")));
 
-    let volume = format!("{}:/app", current_dir.display());
+    let app_volume = format!("{}:/app", current_dir.display());
 
     let current_dir_meta = fs::metadata(&current_dir)
         .unwrap_or_else(|e| fail(&format!("Could not get user id and group: {e}")));
@@ -76,7 +90,19 @@ fn create_project(name: Option<String>, db: Option<Database>) {
     let gid = current_dir_meta.gid();
     let user = format!("{uid}:{gid}");
 
-    if let Err(e) = run_laravel_new(&name, &volume, &user) {
+    for volume in [CARGO_REGISTRY_VOLUME.name, CARGO_BUILD_VOLUME.name] {
+        if let Err(e) = create_volume(volume) {
+            fail(&format!("Could not create volume {volume}: {e}"));
+        }
+    }
+
+    if let Err(e) = run_laravel_new(
+        &name,
+        &user,
+        &app_volume,
+        &CARGO_REGISTRY_VOLUME,
+        &CARGO_BUILD_VOLUME,
+    ) {
         fail(&format!("Could not create the Laravel application: {e}"));
     }
 
@@ -187,7 +213,30 @@ fn build_tools_img(templates: &[TemplateFile]) -> std::io::Result<()> {
     Ok(())
 }
 
-fn run_laravel_new(name: &str, volume: &str, user: &str) -> std::io::Result<()> {
+fn create_volume(volume_name: &str) -> std::io::Result<()> {
+    let spinner = cliclack::spinner();
+    spinner.start(format!("Creating {volume_name} volume..."));
+
+    let output = process::Command::new("docker")
+        .args(["volume", "create", volume_name])
+        .output()?;
+
+    if !output.status.success() {
+        spinner.error(format!("Could not create {volume_name} volume"));
+        fail(&String::from_utf8_lossy(&output.stderr));
+    }
+    spinner.stop(format!("{volume_name} volume created"));
+
+    Ok(())
+}
+
+fn run_laravel_new(
+    name: &str,
+    user: &str,
+    app_volume: &str,
+    registry_volume: &DockerVolume,
+    build_volume: &DockerVolume,
+) -> std::io::Result<()> {
     let multi = cliclack::multi_progress("Creating Laravel application");
     let spinner = multi.add(cliclack::spinner());
     spinner.start("Installing...");
@@ -197,7 +246,11 @@ fn run_laravel_new(name: &str, volume: &str, user: &str) -> std::io::Result<()> 
             "run",
             "--rm",
             "-v",
-            volume,
+            app_volume,
+            "-v",
+            &format!("{}:{}", registry_volume.name, registry_volume.path),
+            "-v",
+            &format!("{}:{}", build_volume.name, build_volume.path),
             "-w",
             "/app",
             "--user",
@@ -209,6 +262,7 @@ fn run_laravel_new(name: &str, volume: &str, user: &str) -> std::io::Result<()> 
             "--rust",
         ])
         .stderr(Stdio::piped())
+        .stdout(Stdio::null())
         .spawn()?;
 
     let stderr = child.stderr.take().expect("stderr should be piped");
