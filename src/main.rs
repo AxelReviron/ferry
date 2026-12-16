@@ -1,17 +1,19 @@
 mod cli;
+mod filesystem;
+mod helper;
 mod preflight;
 mod template;
 
 use crate::cli::{Cli, Command, Database};
+use crate::filesystem::User;
 use crate::template::TemplateFile;
 use clap::{Parser, ValueEnum};
 use cliclack::Select;
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process;
 use std::process::Stdio;
-use std::{env, fs};
 
 struct DockerVolume {
     name: &'static str,
@@ -57,60 +59,49 @@ fn main() {
 
 fn ensure_docker_is_ready() {
     if !preflight::is_docker_running() {
-        fail("Docker is not installed or not running");
+        helper::fail("Docker is not installed or not running");
     }
 
     if !preflight::is_docker_compose_installed() {
-        fail("Docker compose v2 is not installed");
+        helper::fail("Docker compose v2 is not installed");
     }
 }
 
 fn create_project(name: Option<String>, db: Option<Database>) {
     let (name, db) = get_app_specs(name, db);
-
     let env = template::build_env();
-
+    let user = filesystem::get_user();
     let ctx = template::build_context(&name);
-
     let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
 
     if let Err(e) = build_tools_img(&templates) {
-        fail(&format!("Could not build the tools image: {e}"));
+        helper::fail(&format!("Could not build the tools image: {e}"));
     }
-
-    let current_dir = env::current_dir()
-        .unwrap_or_else(|e| fail(&format!("Could not get current directory path: {e}")));
-
-    let app_volume = format!("{}:/app", current_dir.display());
-
-    let current_dir_meta = fs::metadata(&current_dir)
-        .unwrap_or_else(|e| fail(&format!("Could not get user id and group: {e}")));
-
-    let uid = current_dir_meta.uid();
-    let gid = current_dir_meta.gid();
-    let user = format!("{uid}:{gid}");
 
     for volume in [CARGO_REGISTRY_VOLUME.name, CARGO_BUILD_VOLUME.name] {
         if let Err(e) = create_volume(volume) {
-            fail(&format!("Could not create volume {volume}: {e}"));
+            helper::fail(&format!("Could not create volume {volume}: {e}"));
         }
     }
 
     if let Err(e) = run_laravel_new(
         &name,
         &user,
-        &app_volume,
         &CARGO_REGISTRY_VOLUME,
         &CARGO_BUILD_VOLUME,
     ) {
-        fail(&format!("Could not create the Laravel application: {e}"));
+        helper::fail(&format!("Could not create the Laravel application: {e}"));
+    }
+
+    if let Err(e) = add_host_user_to_env(&name, &user) {
+        helper::fail(&format!("Could not update the .env file: {e}"));
     }
 
     for template in templates {
         let path = Path::new(&name).join(template.name);
 
         if let Err(e) = fs::write(&path, template.content) {
-            fail(&format!("Could not write {}: {}", path.display(), e));
+            helper::fail(&format!("Could not write {}: {}", path.display(), e));
         }
     }
 
@@ -118,6 +109,7 @@ fn create_project(name: Option<String>, db: Option<Database>) {
 
     // TODO: add the `server` section to vite.config.ts
     // TODO: docker compose up -d, then laravel migrate
+    // TODO: Use selected database
 }
 
 fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Database) {
@@ -127,16 +119,16 @@ fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Databas
             .validate(|input: &String| validate_app_name(input))
             .interact()
             .unwrap_or_else(|e| {
-                fail(&format!("Could not get app name: {e}"));
+                helper::fail(&format!("Could not get app name: {e}"));
             })
     });
 
     if let Err(message) = validate_app_name(&name) {
-        fail(&message);
+        helper::fail(&message);
     }
 
     if Path::new(&name).exists() {
-        fail(&format!("A directory named {name} already exists"));
+        helper::fail(&format!("A directory named {name} already exists"));
     }
 
     let db: Database = db.unwrap_or_else(|| {
@@ -147,7 +139,7 @@ fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Databas
         }
 
         select.interact().unwrap_or_else(|e| {
-            fail(&format!("Could not get database: {e}"));
+            helper::fail(&format!("Could not get database: {e}"));
         })
     });
 
@@ -205,7 +197,7 @@ fn build_tools_img(templates: &[TemplateFile]) -> std::io::Result<()> {
     let output = child.wait_with_output()?;
     if !output.status.success() {
         spinner.error("Could not build the tools image");
-        fail(&String::from_utf8_lossy(&output.stderr));
+        helper::fail(&String::from_utf8_lossy(&output.stderr));
     }
 
     spinner.stop("Tools image created");
@@ -223,7 +215,7 @@ fn create_volume(volume_name: &str) -> std::io::Result<()> {
 
     if !output.status.success() {
         spinner.error(format!("Could not create {volume_name} volume"));
-        fail(&String::from_utf8_lossy(&output.stderr));
+        helper::fail(&String::from_utf8_lossy(&output.stderr));
     }
     spinner.stop(format!("{volume_name} volume created"));
 
@@ -232,8 +224,7 @@ fn create_volume(volume_name: &str) -> std::io::Result<()> {
 
 fn run_laravel_new(
     name: &str,
-    user: &str,
-    app_volume: &str,
+    user: &User,
     registry_volume: &DockerVolume,
     build_volume: &DockerVolume,
 ) -> std::io::Result<()> {
@@ -241,12 +232,18 @@ fn run_laravel_new(
     let spinner = multi.add(cliclack::spinner());
     spinner.start("Installing...");
 
+    let uid = &user.uid;
+    let gid = &user.gid;
+
+    let current_dir = filesystem::get_current_dir();
+    let app_volume = format!("{}:/app", current_dir.display());
+
     let mut child = process::Command::new("docker")
         .args([
             "run",
             "--rm",
             "-v",
-            app_volume,
+            app_volume.as_str(),
             "-v",
             &format!("{}:{}", registry_volume.name, registry_volume.path),
             "-v",
@@ -254,7 +251,7 @@ fn run_laravel_new(
             "-w",
             "/app",
             "--user",
-            user,
+            &format!("{uid}:{gid}"),
             TOOLS_IMG_NAME,
             "laravel",
             "new",
@@ -280,11 +277,28 @@ fn run_laravel_new(
     if !output.success() {
         spinner.error("Installation failed");
         multi.error("Could not create the Laravel application");
-        fail("See the output above for details");
+        helper::fail("See the output above for details");
     }
 
     spinner.stop("Installed");
     multi.stop();
+
+    Ok(())
+}
+
+fn add_host_user_to_env(name: &str, user: &User) -> std::io::Result<()> {
+    let env_path = Path::new(name).join(".env");
+    let env_example_path = Path::new(name).join(".env.example");
+
+    let uid = &user.uid;
+    let gid = &user.gid;
+
+    filesystem::append_to_file(&env_path, &format!("HOST_UID={uid}\nHOST_GID={gid}"))?;
+
+    filesystem::append_to_file(
+        &env_example_path,
+        "# Your user and group ids (`id -u` and `id -g`)\nHOST_UID=\nHOST_GID=",
+    )?;
 
     Ok(())
 }
@@ -305,12 +319,12 @@ fn start_project() {
         match preflight::is_required_port_available(service.port) {
             Ok(true) => (),
             Ok(false) => {
-                fail(&format!(
+                helper::fail(&format!(
                     "{} requires port {} which is already in use",
                     service.name, service.port
                 ));
             }
-            Err(e) => warning(&format!(
+            Err(e) => helper::warning(&format!(
                 "Could not check port {} for {}: {}",
                 service.port, service.name, e
             )),
@@ -322,15 +336,6 @@ fn start_project() {
 
 fn stop_project() {
     println!("Down");
-}
-
-fn fail(message: &str) -> ! {
-    let _ = cliclack::log::error(message);
-    process::exit(1)
-}
-
-fn warning(message: &str) {
-    let _ = cliclack::log::warning(message);
 }
 
 #[cfg(test)]
