@@ -20,11 +20,6 @@ struct DockerVolume {
     path: &'static str,
 }
 
-struct Service {
-    name: String,
-    port: u16,
-}
-
 const CARGO_REGISTRY_VOLUME: DockerVolume = DockerVolume {
     name: "laravel-rust-cargo-registry",
     path: "/usr/local/cargo/registry",
@@ -33,6 +28,19 @@ const CARGO_REGISTRY_VOLUME: DockerVolume = DockerVolume {
 const CARGO_BUILD_VOLUME: DockerVolume = DockerVolume {
     name: "laravel-rust-cargo-build",
     path: "/usr/local/cargo/build",
+};
+
+struct Service {
+    name: &'static str,
+    ports: &'static [u16],
+}
+
+const APP_HTTP_PORT: u16 = 8000;
+const VITE_PORT: u16 = 5173;
+
+const APP_SERVICE: Service = Service {
+    name: "app",
+    ports: &[APP_HTTP_PORT, VITE_PORT],
 };
 
 const TOOLS_IMG_NAME: &str = "laravel-rust-starter-kit-tools";
@@ -52,7 +60,9 @@ fn main() {
             create_project(name, db);
         }
         Command::Up => {
-            start_project();
+            // TODO: Get compose path from cmd arg
+            println!("not implemented!");
+            // start_project();
         }
         Command::Down => {
             stop_project();
@@ -71,7 +81,7 @@ fn ensure_docker_is_ready() {
 }
 
 fn create_project(name: Option<String>, db: Option<Database>) {
-    let (name, db) = get_app_specs(name, db);
+    let (name, _db) = get_app_specs(name, db);
     let env = template::build_env();
     let user = filesystem::get_user();
     let ctx = template::build_context(&name);
@@ -103,7 +113,6 @@ fn create_project(name: Option<String>, db: Option<Database>) {
         }
     }
 
-    // TODO: add the `server` section to vite.config.ts
     let vite_config_path = Path::new(&name).join("vite.config.ts");
     if let Err(e) =
         filesystem::replace_file_content(&vite_config_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
@@ -113,10 +122,17 @@ fn create_project(name: Option<String>, db: Option<Database>) {
         ));
     }
 
-    // TODO: docker compose up -d, then laravel migrate
+    if let Err(e) = start_project(&name) {
+        helper::fail(&format!("Could not start app containers: {e}"));
+    }
+
+    if let Err(e) = execute_app_migrations(&name) {
+        helper::fail(&format!("Could not execute app migrations: {e}"));
+    }
+
     // TODO: Use selected database
 
-    println!("Create app {name}, with {db} as database");
+    let _ = cliclack::outro(format!("app available at http://localhost:{APP_HTTP_PORT}"));
 }
 
 fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Database) {
@@ -207,7 +223,7 @@ fn build_tools_img(templates: &[TemplateFile]) -> std::io::Result<()> {
         helper::fail(&String::from_utf8_lossy(&output.stderr));
     }
 
-    spinner.stop("Tools image created");
+    spinner.stop("tools image created");
 
     Ok(())
 }
@@ -235,9 +251,8 @@ fn run_laravel_new(
     registry_volume: &DockerVolume,
     build_volume: &DockerVolume,
 ) -> std::io::Result<()> {
-    let multi = cliclack::multi_progress("Creating Laravel application");
-    let spinner = multi.add(cliclack::spinner());
-    spinner.start("Installing...");
+    let spinner = cliclack::spinner();
+    spinner.start("Creating Laravel application...");
 
     let uid = &user.uid;
     let gid = &user.gid;
@@ -270,25 +285,25 @@ fn run_laravel_new(
         .spawn()?;
 
     let stderr = child.stderr.take().expect("stderr should be piped");
+    let mut lines: Vec<String> = Vec::new();
 
     for line in BufReader::new(stderr).lines() {
         let line = line?;
         if line.trim().is_empty() {
             continue;
         }
-        multi.println(line);
+        spinner.set_message(&line);
+        lines.push(line);
     }
 
     let output = child.wait()?;
 
     if !output.success() {
-        spinner.error("Installation failed");
-        multi.error("Could not create the Laravel application");
-        helper::fail("See the output above for details");
+        spinner.error("Could not create the Laravel application");
+        helper::fail(&lines.join("\n"));
     }
 
-    spinner.stop("Installed");
-    multi.stop();
+    spinner.stop("laravel application created");
 
     Ok(())
 }
@@ -310,35 +325,65 @@ fn add_host_user_to_env(name: &str, user: &User) -> std::io::Result<()> {
     Ok(())
 }
 
-fn start_project() {
-    let services: Vec<Service> = vec![
-        Service {
-            name: "app".to_string(),
-            port: 8000,
-        },
-        Service {
-            name: "db".to_string(),
-            port: 5432,
-        },
-    ];
-
-    for service in services {
-        match preflight::is_required_port_available(service.port) {
+fn start_project(name: &str) -> std::io::Result<()> {
+    for &port in APP_SERVICE.ports {
+        match preflight::is_required_port_available(port) {
             Ok(true) => (),
             Ok(false) => {
                 helper::fail(&format!(
                     "{} requires port {} which is already in use",
-                    service.name, service.port
+                    APP_SERVICE.name, port
                 ));
             }
-            Err(e) => helper::warning(&format!(
-                "Could not check port {} for {}: {}",
-                service.port, service.name, e
-            )),
+            Err(e) => {
+                helper::warning(&format!(
+                    "Could not check port {} for {}: {}",
+                    port, APP_SERVICE.name, e
+                ));
+            }
         }
     }
 
-    println!("Up");
+    let spinner = cliclack::spinner();
+    spinner.start("Starting containers...");
+
+    let output = process::Command::new("docker")
+        .args(["compose", "up", "-d", "--wait"])
+        .current_dir(name)
+        .output()?;
+
+    if !output.status.success() {
+        spinner.error("Could not start app containers");
+        helper::fail(&String::from_utf8_lossy(&output.stderr));
+    }
+    spinner.stop("app containers started");
+
+    Ok(())
+}
+
+fn execute_app_migrations(name: &str) -> std::io::Result<()> {
+    let spinner = cliclack::spinner();
+    spinner.start("Executing app migrations...");
+
+    let output = process::Command::new("docker")
+        .args([
+            "compose",
+            "exec",
+            "-T",
+            APP_SERVICE.name,
+            "laravel",
+            "migrate",
+        ])
+        .current_dir(name)
+        .output()?;
+
+    if !output.status.success() {
+        spinner.error("Could not execute app migrations");
+        helper::fail(&String::from_utf8_lossy(&output.stderr));
+    }
+    spinner.stop("app migrations executed");
+
+    Ok(())
 }
 
 fn stop_project() {

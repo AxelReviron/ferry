@@ -1,3 +1,4 @@
+use minijinja::syntax::SyntaxConfig;
 use minijinja::{Environment, UndefinedBehavior, Value, context};
 use rust_embed::Embed;
 use std::path::Path;
@@ -15,6 +16,13 @@ pub struct TemplateFile {
 pub fn build_env() -> Environment<'static> {
     let mut env = Environment::new();
     env.set_undefined_behavior(UndefinedBehavior::Strict);
+    env.set_syntax(
+        SyntaxConfig::builder()
+            .trim_blocks(true)
+            .lstrip_blocks(true)
+            .build()
+            .expect("the syntax config should be valid"),
+    );
 
     add_templates(&mut env);
 
@@ -60,6 +68,9 @@ fn add_templates(env: &mut Environment) {
 pub fn build_context(app_name: &str) -> Value {
     context! {
         app_name => app_name,
+        app_service_name => crate::APP_SERVICE.name,
+        app_service_ports => crate::APP_SERVICE.ports.to_vec(),
+        app_http_port => crate::APP_HTTP_PORT,
         laravel_cli_version => crate::LARAVEL_CLI_VERSION,
         cargo_registry_volume_name => crate::CARGO_REGISTRY_VOLUME.name,
         cargo_registry_volume_path => crate::CARGO_REGISTRY_VOLUME.path,

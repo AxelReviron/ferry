@@ -1,17 +1,18 @@
 name: {{ app_name }}
 
 services:
-  app:
+  {{ app_service_name }}:
     build: .
     env_file:
       - .env
     ports:
-      - "8000:8000"
-      - "5173:5173"
+      {% for port in app_service_ports %}
+      - "{{ port }}:{{ port }}"
+      {% endfor %}
     user: "${HOST_UID:?Set HOST_UID in .env (id -u)}:${HOST_GID:?Set HOST_GID in .env (id -g)}"
     environment:
       - SERVER_HOST=0.0.0.0
-      - SERVER_PORT=8000
+      - SERVER_PORT={{ app_http_port }}
       - DATABASE_URL=postgres://postgres:postgres@db:5432/laravel
     volumes:
       - .:/app
@@ -21,7 +22,7 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://127.0.0.1:8000/up" ]
+      test: [ "CMD", "curl", "-f", "http://127.0.0.1:{{ app_http_port }}/up" ]
       interval: 5s
       timeout: 3s
       retries: 5
