@@ -1,10 +1,8 @@
 # Laravel Rust Starter Kit
 
-A command-line tool that creates and runs [Laravel for Rust](https://laravel.com/rust/docs) applications entirely inside Docker, in the spirit of Laravel Sail.
+A command-line tool that creates and runs [Laravel for Rust](https://laravel.com/rust/docs) applications inside Docker, in the spirit of Laravel Sail.
 
-The only requirement on your machine is Docker: no Rust toolchain, Node.js or database server to install. The tool generates a ready-to-use `Dockerfile` and `compose.yaml`, with a PostgreSQL database, persistent volumes and cached Cargo builds.
-
-> **Status:** early development. Not released yet. Laravel for Rust itself is in beta, so its APIs may change.
+The tool generates a ready-to-use `Dockerfile` and `compose.yaml`, with database, persistent volumes and cached Cargo builds.
 
 ## Usage
 
@@ -15,10 +13,6 @@ laravel-rust-starter-kit up                    # start the project
 laravel-rust-starter-kit down                  # stop the project
 laravel-rust-starter-kit --help
 ```
-
-## Requirements
-
-- [Docker Engine](https://docs.docker.com/engine/install/) with the [Compose v2 plugin](https://docs.docker.com/compose/install/)
 
 ## Contributing
 
