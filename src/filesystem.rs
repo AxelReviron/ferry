@@ -35,7 +35,22 @@ pub fn append_to_file(path: &Path, content: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-fn get_current_dir_metadata(current_dir: &PathBuf) -> Metadata {
+pub fn replace_file_content(path: &Path, search: &str, replace: &str) -> std::io::Result<()> {
+    let content = fs::read_to_string(path)?;
+
+    if content.matches(search).count() != 1 {
+        return Err(std::io::Error::other(format!(
+            "expected exactly one `{search}` in {}",
+            path.display()
+        )));
+    }
+
+    fs::write(path, content.replace(search, replace))?;
+
+    Ok(())
+}
+
+fn get_current_dir_metadata(current_dir: &Path) -> Metadata {
     fs::metadata(current_dir)
         .unwrap_or_else(|e| fail(&format!("Could not get current dir metadata: {e}")))
 }

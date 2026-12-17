@@ -39,6 +39,9 @@ const TOOLS_IMG_NAME: &str = "laravel-rust-starter-kit-tools";
 
 const LARAVEL_CLI_VERSION: &str = "0.5.5";
 
+const VITE_HOST_SEARCH: &str = "host: 'localhost',";
+const VITE_HOST_REPLACE: &str = "host: '0.0.0.0',\n        hmr: { host: 'localhost' },";
+
 fn main() {
     let cli = Cli::parse();
 
@@ -84,12 +87,7 @@ fn create_project(name: Option<String>, db: Option<Database>) {
         }
     }
 
-    if let Err(e) = run_laravel_new(
-        &name,
-        &user,
-        &CARGO_REGISTRY_VOLUME,
-        &CARGO_BUILD_VOLUME,
-    ) {
+    if let Err(e) = run_laravel_new(&name, &user, &CARGO_REGISTRY_VOLUME, &CARGO_BUILD_VOLUME) {
         helper::fail(&format!("Could not create the Laravel application: {e}"));
     }
 
@@ -105,11 +103,20 @@ fn create_project(name: Option<String>, db: Option<Database>) {
         }
     }
 
-    println!("Create app {name}, with {db} as database");
-
     // TODO: add the `server` section to vite.config.ts
+    let vite_config_path = Path::new(&name).join("vite.config.ts");
+    if let Err(e) =
+        filesystem::replace_file_content(&vite_config_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
+    {
+        helper::fail(&format!(
+            "Could not update vite.config.ts: {e}. Set server.host to '0.0.0.0' and server.hmr.host to 'localhost' manually"
+        ));
+    }
+
     // TODO: docker compose up -d, then laravel migrate
     // TODO: Use selected database
+
+    println!("Create app {name}, with {db} as database");
 }
 
 fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Database) {
