@@ -416,6 +416,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "cliclack",
+ "console",
  "insta",
  "minijinja",
  "rust-embed",

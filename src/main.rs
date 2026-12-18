@@ -9,11 +9,13 @@ use crate::filesystem::User;
 use crate::template::TemplateFile;
 use clap::{Parser, ValueEnum};
 use cliclack::Select;
+use console::style;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process;
 use std::process::Stdio;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 struct DockerVolume {
     name: &'static str,
@@ -42,13 +44,75 @@ const APP_SERVICE: Service = Service {
     name: "app",
     ports: &[APP_HTTP_PORT, VITE_PORT],
 };
-
 const TOOLS_IMG_NAME: &str = "laravel-rust-starter-kit-tools";
-
 const LARAVEL_CLI_VERSION: &str = "0.5.5";
-
+const DB_USER: &str = "laravel";
+const DB_PASSWORD: &str = "laravel";
+const DB_NAME: &str = "laravel";
 const VITE_HOST_SEARCH: &str = "host: 'localhost',";
 const VITE_HOST_REPLACE: &str = "host: '0.0.0.0',\n        hmr: { host: 'localhost' },";
+const ENV_DB_CONNECTION_SEARCH: &str = "DB_CONNECTION=postgres";
+const ENV_DATABASE_URL_SEARCH: &str = "DATABASE_URL=postgres://postgres@127.0.0.1/laravel";
+const CARGO_DB_FEATURE_SEARCH: &str = "database-postgres";
+const DB_CONFIG_CONNECTION_SEARCH: &str = "\"postgres\",";
+const DB_CONFIG_URL_SEARCH: &str = "\"postgres://postgres@127.0.0.1/laravel\"";
+
+const BANNER: &str = r"
+___________
+\_   _____/_________________ ___.__.
+ |    __)/ __ \_  __ \_  __ <   |  |
+ |     \\  ___/|  | \/|  | \/\___  |
+ \___  / \___  >__|   |__|   / ____|
+     \/      \/              \/
+
+";
+
+const fn rgb(r: u8, g: u8, b: u8) -> u8 {
+    16 + 36 * r + 6 * g + b
+}
+
+const GRADIENTS: [[u8; 7]; 4] = [
+    // yellow → dark red
+    [
+        rgb(5, 4, 0),
+        rgb(5, 3, 0),
+        rgb(5, 2, 0),
+        rgb(5, 1, 0),
+        rgb(5, 0, 0),
+        rgb(4, 0, 0),
+        rgb(3, 0, 0),
+    ],
+    // light green → dark green
+    [
+        rgb(3, 5, 0),
+        rgb(2, 5, 0),
+        rgb(1, 5, 0),
+        rgb(0, 5, 0),
+        rgb(0, 4, 0),
+        rgb(0, 3, 0),
+        rgb(0, 2, 0),
+    ],
+    // pink → purple
+    [
+        rgb(5, 0, 5),
+        rgb(4, 0, 5),
+        rgb(3, 0, 5),
+        rgb(2, 0, 5),
+        rgb(1, 0, 5),
+        rgb(1, 0, 4),
+        rgb(1, 0, 3),
+    ],
+    // pink → cyan
+    [
+        rgb(5, 0, 5),
+        rgb(4, 1, 5),
+        rgb(3, 2, 5),
+        rgb(2, 3, 5),
+        rgb(1, 4, 5),
+        rgb(0, 5, 5),
+        rgb(0, 4, 5),
+    ],
+];
 
 fn main() {
     let cli = Cli::parse();
@@ -61,10 +125,10 @@ fn main() {
         }
         Command::Up => {
             // TODO: Get compose path from cmd arg
-            println!("not implemented!");
             // start_project();
         }
         Command::Down => {
+            // TODO: Get compose path from cmd arg
             stop_project();
         }
     }
@@ -81,10 +145,16 @@ fn ensure_docker_is_ready() {
 }
 
 fn create_project(name: Option<String>, db: Option<Database>) {
-    let (name, _db) = get_app_specs(name, db);
+    display_banner();
+    let _ = cliclack::intro("Create a new Laravel Rust application");
+
+    let (name, db) = get_app_specs(name, db);
+
+    ensure_required_ports_are_available();
+
     let env = template::build_env();
     let user = filesystem::get_user();
-    let ctx = template::build_context(&name);
+    let ctx = template::build_context(&name, &db);
     let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
 
     if let Err(e) = build_tools_img(&templates) {
@@ -103,6 +173,10 @@ fn create_project(name: Option<String>, db: Option<Database>) {
 
     if let Err(e) = add_host_user_to_env(&name, &user) {
         helper::fail(&format!("Could not update the .env file: {e}"));
+    }
+
+    if let Err(e) = configure_database(&name, &db) {
+        helper::fail(&format!("Could not configure the database: {e}"));
     }
 
     for template in templates {
@@ -130,9 +204,24 @@ fn create_project(name: Option<String>, db: Option<Database>) {
         helper::fail(&format!("Could not execute app migrations: {e}"));
     }
 
-    // TODO: Use selected database
+    let _ = cliclack::outro(format!("App available at http://localhost:{APP_HTTP_PORT}"));
+}
 
-    let _ = cliclack::outro(format!("app available at http://localhost:{APP_HTTP_PORT}"));
+fn ensure_required_ports_are_available() {
+    // TODO: Ask user if he want to stop container already using port ?
+    for &port in APP_SERVICE.ports {
+        match preflight::is_required_port_available(port) {
+            Ok(true) => (),
+            Ok(false) => helper::fail(&format!(
+                "{} requires port {} which is already in use",
+                APP_SERVICE.name, port
+            )),
+            Err(e) => helper::warning(&format!(
+                "Could not check port {} for {}: {}",
+                port, APP_SERVICE.name, e
+            )),
+        }
+    }
 }
 
 fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Database) {
@@ -223,7 +312,7 @@ fn build_tools_img(templates: &[TemplateFile]) -> std::io::Result<()> {
         helper::fail(&String::from_utf8_lossy(&output.stderr));
     }
 
-    spinner.stop("tools image created");
+    spinner.stop("Tools image created");
 
     Ok(())
 }
@@ -303,7 +392,7 @@ fn run_laravel_new(
         helper::fail(&lines.join("\n"));
     }
 
-    spinner.stop("laravel application created");
+    spinner.stop("Laravel application created");
 
     Ok(())
 }
@@ -326,24 +415,6 @@ fn add_host_user_to_env(name: &str, user: &User) -> std::io::Result<()> {
 }
 
 fn start_project(name: &str) -> std::io::Result<()> {
-    for &port in APP_SERVICE.ports {
-        match preflight::is_required_port_available(port) {
-            Ok(true) => (),
-            Ok(false) => {
-                helper::fail(&format!(
-                    "{} requires port {} which is already in use",
-                    APP_SERVICE.name, port
-                ));
-            }
-            Err(e) => {
-                helper::warning(&format!(
-                    "Could not check port {} for {}: {}",
-                    port, APP_SERVICE.name, e
-                ));
-            }
-        }
-    }
-
     let spinner = cliclack::spinner();
     spinner.start("Starting containers...");
 
@@ -356,7 +427,7 @@ fn start_project(name: &str) -> std::io::Result<()> {
         spinner.error("Could not start app containers");
         helper::fail(&String::from_utf8_lossy(&output.stderr));
     }
-    spinner.stop("app containers started");
+    spinner.stop("App containers started");
 
     Ok(())
 }
@@ -381,13 +452,63 @@ fn execute_app_migrations(name: &str) -> std::io::Result<()> {
         spinner.error("Could not execute app migrations");
         helper::fail(&String::from_utf8_lossy(&output.stderr));
     }
-    spinner.stop("app migrations executed");
+    spinner.stop("App migrations executed");
 
     Ok(())
 }
 
 fn stop_project() {
     println!("Down");
+}
+
+fn configure_database(name: &str, db: &Database) -> std::io::Result<()> {
+    for file in [".env", ".env.example"] {
+        let env_path = Path::new(name).join(file);
+
+        filesystem::replace_file_content(
+            &env_path,
+            ENV_DB_CONNECTION_SEARCH,
+            &format!("DB_CONNECTION={db}"),
+        )?;
+        filesystem::replace_file_content(
+            &env_path,
+            ENV_DATABASE_URL_SEARCH,
+            &format!("DATABASE_URL={}", db.url()),
+        )?;
+    }
+
+    let cargo_path = Path::new(name).join("Cargo.toml");
+
+    filesystem::replace_file_content(&cargo_path, CARGO_DB_FEATURE_SEARCH, db.cargo_feature())?;
+
+    let db_config_path = Path::new(name).join("src/config/database.rs");
+
+    filesystem::replace_file_content(
+        &db_config_path,
+        DB_CONFIG_CONNECTION_SEARCH,
+        &format!("\"{db}\","),
+    )?;
+
+    filesystem::replace_file_content(
+        &db_config_path,
+        DB_CONFIG_URL_SEARCH,
+        &format!("\"{}\"", db.url()),
+    )?;
+
+    Ok(())
+}
+
+fn display_banner() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.subsec_nanos());
+
+    let colors = GRADIENTS[nanos as usize % GRADIENTS.len()];
+
+    for (index, line) in BANNER.lines().enumerate() {
+        let color = colors[index % colors.len()];
+        println!("{}", style(line).color256(color).bold());
+    }
 }
 
 #[cfg(test)]

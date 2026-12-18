@@ -1,0 +1,14 @@
+  db:
+    image: mysql:9.7
+    environment:
+      - MYSQL_DATABASE={{ db_name }}
+      - MYSQL_USER={{ db_user }}
+      - MYSQL_PASSWORD={{ db_password }}
+      - MYSQL_RANDOM_ROOT_PASSWORD=yes
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u{{ db_user }}", "-p{{ db_password }}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

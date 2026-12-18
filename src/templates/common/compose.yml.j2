@@ -13,7 +13,6 @@ services:
     environment:
       - SERVER_HOST=0.0.0.0
       - SERVER_PORT={{ app_http_port }}
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/laravel
     volumes:
       - .:/app
       - cargo_registry:{{ cargo_registry_volume_path }}
@@ -27,22 +26,10 @@ services:
       timeout: 3s
       retries: 5
 
-  db:
-    image: postgres:19
-    environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=laravel
-    volumes:
-      - postgres_data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d laravel"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
+{% include "partials/db/" ~ database ~ ".yml.j2" %}
 
 volumes:
-  postgres_data:
+  db_data:
   cargo_registry:
     external: true
     name: {{ cargo_registry_volume_name }}

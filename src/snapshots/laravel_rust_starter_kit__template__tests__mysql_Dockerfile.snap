@@ -1,0 +1,26 @@
+---
+source: src/template.rs
+expression: template.content
+---
+ARG NODE_VERSION=26
+
+FROM node:${NODE_VERSION}-trixie-slim AS node
+
+FROM rust:1.99-trixie
+
+COPY --from=node /usr/local/ /usr/local/
+
+RUN curl -fsSL https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-installer.sh -o /tmp/laravel-installer.sh \
+    && LARAVEL_CLI_DISABLE_UPDATE=1 LARAVEL_CLI_INSTALL_DIR=/usr/local/bin sh /tmp/laravel-installer.sh \
+    && rm /tmp/laravel-installer.sh
+
+ENV HOME=/tmp
+
+ENV CARGO_BUILD_BUILD_DIR=/usr/local/cargo/build
+
+RUN mkdir -p /usr/local/cargo/registry /usr/local/cargo/build \
+    && chmod 777 /usr/local/cargo/registry /usr/local/cargo/build
+
+WORKDIR /app
+
+CMD ["laravel", "dev"]

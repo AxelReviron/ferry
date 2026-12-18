@@ -18,8 +18,10 @@ pub enum Command {
         db: Option<Database>,
     },
     /// Start existing project
+    #[command(hide = true)]
     Up,
     /// Stop existing project
+    #[command(hide = true)]
     Down,
 }
 
@@ -29,6 +31,32 @@ pub enum Database {
     Postgres,
     MySql,
     MariaDb,
+}
+
+impl Database {
+    pub fn port(&self) -> u16 {
+        match self {
+            Database::Postgres => 5432,
+            Database::MySql | Database::MariaDb => 3306,
+        }
+    }
+
+    pub fn cargo_feature(&self) -> &'static str {
+        match self {
+            Database::Postgres => "database-postgres",
+            Database::MySql | Database::MariaDb => "database-mysql",
+        }
+    }
+
+    pub fn url(&self) -> String {
+        format!(
+            "{self}://{}:{}@db:{}/{}",
+            crate::DB_USER,
+            crate::DB_PASSWORD,
+            self.port(),
+            crate::DB_NAME
+        )
+    }
 }
 
 impl fmt::Display for Database {

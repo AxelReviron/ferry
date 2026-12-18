@@ -1,3 +1,4 @@
+use crate::cli::Database;
 use minijinja::syntax::SyntaxConfig;
 use minijinja::{Environment, UndefinedBehavior, Value, context};
 use rust_embed::Embed;
@@ -33,6 +34,10 @@ pub fn render_templates(env: &Environment, ctx: &Value) -> Vec<TemplateFile> {
     let mut files: Vec<TemplateFile> = vec![];
 
     for (tmpl_name, tmpl) in env.templates() {
+        if tmpl_name.starts_with("partials/") {
+            continue;
+        }
+
         let file_name = Path::new(tmpl_name)
             .file_stem()
             .expect("a template name should contain a file name");
@@ -65,12 +70,16 @@ fn add_templates(env: &mut Environment) {
     }
 }
 
-pub fn build_context(app_name: &str) -> Value {
+pub fn build_context(app_name: &str, db: &Database) -> Value {
     context! {
         app_name => app_name,
         app_service_name => crate::APP_SERVICE.name,
         app_service_ports => crate::APP_SERVICE.ports.to_vec(),
         app_http_port => crate::APP_HTTP_PORT,
+        database => db.to_string(),
+        db_user => crate::DB_USER,
+        db_password => crate::DB_PASSWORD,
+        db_name => crate::DB_NAME,
         laravel_cli_version => crate::LARAVEL_CLI_VERSION,
         cargo_registry_volume_name => crate::CARGO_REGISTRY_VOLUME.name,
         cargo_registry_volume_path => crate::CARGO_REGISTRY_VOLUME.path,
@@ -82,16 +91,19 @@ pub fn build_context(app_name: &str) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::ValueEnum;
 
     #[test]
     fn templates_are_successfully_rendered_with_context() {
         let env = build_env();
         let name = "my-app";
-        let ctx = build_context(name);
-        let templates: Vec<TemplateFile> = render_templates(&env, &ctx);
 
-        for template in templates {
-            insta::assert_snapshot!(template.name, template.content);
+        for db in Database::value_variants() {
+            let ctx = build_context(name, db);
+
+            for template in render_templates(&env, &ctx) {
+                insta::assert_snapshot!(format!("{db}_{}", template.name), template.content);
+            }
         }
     }
 }

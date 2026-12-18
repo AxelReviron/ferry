@@ -16,7 +16,6 @@ services:
     environment:
       - SERVER_HOST=0.0.0.0
       - SERVER_PORT=8000
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/laravel
     volumes:
       - .:/app
       - cargo_registry:/usr/local/cargo/registry
@@ -33,19 +32,18 @@ services:
   db:
     image: postgres:19
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_USER=laravel
+      - POSTGRES_PASSWORD=laravel
       - POSTGRES_DB=laravel
     volumes:
-      - postgres_data:/var/lib/postgresql
+      - db_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d laravel"]
+      test: ["CMD-SHELL", "pg_isready -U laravel -d laravel"]
       interval: 5s
       timeout: 3s
       retries: 5
-
 volumes:
-  postgres_data:
+  db_data:
   cargo_registry:
     external: true
     name: laravel-rust-cargo-registry
