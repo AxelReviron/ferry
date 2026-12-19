@@ -54,3 +54,101 @@ fn get_current_dir_metadata(current_dir: &Path) -> Metadata {
     fs::metadata(current_dir)
         .unwrap_or_else(|e| fail(&format!("Could not get current dir metadata: {e}")))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn fails_to_replace_when_search_is_not_found() {
+        let tmp_dir = tempdir().expect("should be able to create temp dir");
+        let file_path = tmp_dir.path().join("crab");
+        let original_content = "Carcinization is underway";
+
+        fs::write(&file_path, original_content).expect("should be able to write to tmp file");
+
+        let result = replace_file_content(
+            &file_path,
+            "Carcinization is not real",
+            "Everything is a crab",
+        );
+
+        assert!(result.is_err());
+        assert_eq!(
+            fs::read_to_string(&file_path).expect("should be able to read tmp file"),
+            original_content,
+            "the file should not be modified when the search is not found"
+        );
+    }
+
+    #[test]
+    fn fails_to_replace_when_search_is_found_twice() {
+        let tmp_dir = tempdir().expect("should be able to create temp dir");
+        let file_path = tmp_dir.path().join("crab");
+        let original_content = "Carcinization is underway\nCarcinization is underway";
+
+        fs::write(&file_path, original_content).expect("should be able to write to tmp file");
+
+        let result = replace_file_content(
+            &file_path,
+            "Carcinization is underway",
+            "Everything is a crab",
+        );
+
+        assert!(result.is_err());
+        assert_eq!(
+            fs::read_to_string(&file_path).expect("should be able to read tmp file"),
+            original_content,
+            "the file should not be modified when the search is found more than once"
+        );
+    }
+
+    #[test]
+    fn fails_to_replace_when_file_is_not_found() {
+        let tmp_dir = tempdir().expect("should be able to create temp dir");
+        let fake_file_path = tmp_dir.path().join("crab");
+
+        let result = replace_file_content(
+            &fake_file_path,
+            "Carcinization is not real",
+            "Everything is a crab",
+        );
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn it_appends_to_file() {
+        let tmp_dir = tempdir().expect("should be able to create temp dir");
+        let file_path = tmp_dir.path().join("crab");
+        let original_content = "Carcinization is underway";
+        let additional_content = "Everything is a crab";
+
+        fs::write(&file_path, original_content).expect("should be able to write to tmp file");
+
+        let result = append_to_file(&file_path, additional_content);
+
+        assert!(result.is_ok());
+        assert_eq!(
+            fs::read_to_string(&file_path).expect("should be able to read tmp file"),
+            format!("{original_content}\n{additional_content}\n"),
+            "the additional content should be appended to the file"
+        );
+    }
+
+    #[test]
+    fn fails_to_append_when_file_is_not_found() {
+        let tmp_dir = tempdir().expect("should be able to create temp dir");
+        let file_path = tmp_dir.path().join("crab");
+        let additional_content = "Everything is a crab";
+
+        let result = append_to_file(&file_path, additional_content);
+
+        assert!(result.is_err());
+        assert!(
+            !file_path.exists(),
+            "the file should not be created when it does not exist"
+        );
+    }
+}
