@@ -28,7 +28,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
-      start_period: 1min
+      start_period: 1m
 
   db:
     image: postgres:19

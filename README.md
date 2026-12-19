@@ -4,6 +4,21 @@ A command-line tool that creates and runs [Laravel for Rust](https://laravel.com
 
 The tool generates a ready-to-use `Dockerfile` and `compose.yaml`, with database, persistent volumes and cached Cargo builds.
 
+## Installation
+
+### Requirements
+
+- [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
+- Linux, Windows with WSL 2, or macOS
+
+Ferry runs everything in containers: you don't need Rust, Node.js or a database installed on your machine.
+
+### Install
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/AxelReviron/ferry/releases/latest/download/ferry-installer.sh | sh
+```
+
 ## Usage
 
 ```sh
