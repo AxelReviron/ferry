@@ -514,6 +514,8 @@ fn display_banner() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::create_dir_all;
+    use tempfile::tempdir;
 
     #[test]
     fn it_does_not_accept_invalid_app_name() {
@@ -534,6 +536,53 @@ mod tests {
                 validate_app_name(name).is_ok(),
                 "{name:?} should be accepted"
             );
+        }
+    }
+
+    #[test]
+    fn it_configures_valid_db() {
+        let root_path = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let fixtures_path: [&str; 4] = [
+            "src/config/database.rs",
+            ".env",
+            ".env.example",
+            "Cargo.toml",
+        ];
+
+        for db in Database::value_variants() {
+            let tmp_dir = tempdir().expect("should be able to create temp dir");
+            let tmp_dir_path = tmp_dir.path();
+
+            for fixture in fixtures_path {
+                let parent = Path::new(fixture)
+                    .parent()
+                    .expect("a fixture path should have a parent");
+
+                create_dir_all(tmp_dir_path.join(parent))
+                    .expect("should be able to create dir in temp dir");
+
+                let file_path = tmp_dir_path.join(fixture);
+
+                fs::copy(
+                    root_path.join("tests/fixtures/skeleton").join(fixture),
+                    file_path,
+                )
+                .expect("should be able to copy fixture in temp dir");
+            }
+
+            let tmp_dir_name = tmp_dir_path
+                .to_str()
+                .expect("path should be a valid unicode");
+
+            configure_database(tmp_dir_name, db)
+                .expect("should be able to replace fixtures values");
+
+            for fixture in fixtures_path {
+                let fixture_replaced = fs::read_to_string(tmp_dir_path.join(fixture))
+                    .unwrap_or_else(|_| panic!("should be able to read temp {fixture}"));
+
+                insta::assert_snapshot!(format!("{db}_{fixture}"), fixture_replaced);
+            }
         }
     }
 }

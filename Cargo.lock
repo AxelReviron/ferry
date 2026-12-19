@@ -421,6 +421,7 @@ dependencies = [
  "minijinja",
  "rust-embed",
  "serial_test",
+ "tempfile",
 ]
 
 [[package]]
