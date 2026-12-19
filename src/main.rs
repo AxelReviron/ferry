@@ -398,7 +398,6 @@ fn run_laravel_new(
 }
 
 fn add_host_user_to_env(name: &str, user: &User) -> std::io::Result<()> {
-    // TODO: Tester ça
     let env_path = Path::new(name).join(".env");
     let env_example_path = Path::new(name).join(".env.example");
 
@@ -518,6 +517,26 @@ mod tests {
     use std::fs::create_dir_all;
     use tempfile::tempdir;
 
+    fn copy_fixtures(destination: &Path, files: &[&str]) {
+        let root_path = Path::new(env!("CARGO_MANIFEST_DIR"));
+
+        for &file in files {
+            let parent = Path::new(file)
+                .parent()
+                .expect("a fixture path should have a parent");
+
+            create_dir_all(destination.join(parent)).unwrap_or_else(|e| {
+                panic!("should be able to create the parent dir of {file}: {e}")
+            });
+
+            fs::copy(
+                root_path.join("tests/fixtures/skeleton").join(file),
+                destination.join(file),
+            )
+            .unwrap_or_else(|e| panic!("should be able to copy fixture {file}: {e}"));
+        }
+    }
+
     #[test]
     fn it_does_not_accept_invalid_app_name() {
         for name in [
@@ -540,11 +559,54 @@ mod tests {
         }
     }
 
-    // TODO: Test vite config
+    #[test]
+    fn it_configures_vite_config() {
+        let fixture: &str = "vite.config.ts";
+        let tmp_dir = tempdir().expect("should be able to create temp dir");
+        let tmp_dir_path = tmp_dir.path();
+
+        copy_fixtures(tmp_dir_path, &[fixture]);
+
+        let fixture_path = tmp_dir_path.join(fixture);
+
+        filesystem::replace_file_content(&fixture_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
+            .unwrap_or_else(|_| panic!("{VITE_HOST_SEARCH} should be found once in the fixture"));
+
+        let fixture_replaced = fs::read_to_string(fixture_path)
+            .unwrap_or_else(|_| panic!("should be able to read temp {fixture}"));
+
+        insta::assert_snapshot!(format!("configured_{fixture}"), fixture_replaced);
+    }
+
+    #[test]
+    fn it_configures_env_with_host_user_infos() {
+        let fixtures: [&str; 2] = [".env", ".env.example"];
+        let tmp_dir = tempdir().expect("should be able to create temp dir");
+        let tmp_dir_path = tmp_dir.path();
+        let tmp_dir_name = tmp_dir_path
+            .to_str()
+            .expect("path should be a valid unicode");
+
+        let user = User {
+            uid: "1000".to_string(),
+            gid: "1000".to_string(),
+        };
+
+        copy_fixtures(tmp_dir_path, &fixtures);
+
+        add_host_user_to_env(tmp_dir_name, &user)
+            .expect("should be able to append values to fixture");
+
+        for fixture in fixtures {
+            let fixture_appended = fs::read_to_string(tmp_dir_path.join(fixture))
+                .unwrap_or_else(|_| panic!("should be able to read temp {fixture}"));
+
+            insta::assert_snapshot!(format!("host_user_{fixture}"), fixture_appended);
+        }
+    }
 
     #[test]
     fn it_configures_valid_db() {
-        let root_path = Path::new(env!("CARGO_MANIFEST_DIR"));
         let fixtures_path: [&str; 4] = [
             "src/config/database.rs",
             ".env",
@@ -557,20 +619,7 @@ mod tests {
             let tmp_dir_path = tmp_dir.path();
 
             for fixture in fixtures_path {
-                let parent = Path::new(fixture)
-                    .parent()
-                    .expect("a fixture path should have a parent");
-
-                create_dir_all(tmp_dir_path.join(parent))
-                    .expect("should be able to create dir in temp dir");
-
-                let file_path = tmp_dir_path.join(fixture);
-
-                fs::copy(
-                    root_path.join("tests/fixtures/skeleton").join(fixture),
-                    file_path,
-                )
-                .expect("should be able to copy fixture in temp dir");
+                copy_fixtures(tmp_dir_path, &[fixture]);
             }
 
             let tmp_dir_name = tmp_dir_path
