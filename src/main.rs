@@ -44,7 +44,7 @@ const APP_SERVICE: Service = Service {
     name: "app",
     ports: &[APP_HTTP_PORT, VITE_PORT],
 };
-const TOOLS_IMG_NAME: &str = "laravel-rust-starter-kit-tools";
+const TOOLS_IMG_NAME: &str = "ferry-tools";
 const LARAVEL_CLI_VERSION: &str = "0.5.5";
 const DB_USER: &str = "laravel";
 const DB_PASSWORD: &str = "laravel";

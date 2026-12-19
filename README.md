@@ -1,4 +1,4 @@
-# Laravel Rust Starter Kit
+# Ferry
 
 A command-line tool that creates and runs [Laravel for Rust](https://laravel.com/rust/docs) applications inside Docker, in the spirit of Laravel Sail.
 
@@ -7,11 +7,11 @@ The tool generates a ready-to-use `Dockerfile` and `compose.yaml`, with database
 ## Usage
 
 ```sh
-laravel-rust-starter-kit new my-app            # create a new project (PostgreSQL by default)
-laravel-rust-starter-kit new my-app --db mysql # choose another database
-laravel-rust-starter-kit up                    # start the project
-laravel-rust-starter-kit down                  # stop the project
-laravel-rust-starter-kit --help
+ferry new my-app            # create a new project (PostgreSQL by default)
+ferry new my-app --db mysql # choose another database
+ferry up                    # start the project
+ferry down                  # stop the project
+ferry --help
 ```
 
 ## Contributing

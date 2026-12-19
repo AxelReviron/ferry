@@ -1,9 +1,9 @@
 [package]
-name = "laravel-rust-starter-kit"
+name = "ferry"
 version = "0.1.0"
 edition = "2024"
 description = "Create laravel rust app containerized effortlessly"
-repository = "https://github.com/AxelReviron/laravel-rust-starter-kit"
+repository = "https://github.com/AxelReviron/ferry"
 
 [lints.rust]
 unsafe_code = "forbid"
