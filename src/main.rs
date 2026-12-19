@@ -398,6 +398,7 @@ fn run_laravel_new(
 }
 
 fn add_host_user_to_env(name: &str, user: &User) -> std::io::Result<()> {
+    // TODO: Tester ça
     let env_path = Path::new(name).join(".env");
     let env_example_path = Path::new(name).join(".env.example");
 
@@ -538,6 +539,8 @@ mod tests {
             );
         }
     }
+
+    // TODO: Test vite config
 
     #[test]
     fn it_configures_valid_db() {

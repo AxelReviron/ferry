@@ -25,6 +25,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+      start_period: 1min
 
 {% include "partials/db/" ~ database ~ ".yml.j2" %}
 
