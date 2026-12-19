@@ -13,22 +13,50 @@ pub struct Cli {
 pub enum Command {
     /// Create a new project
     New {
-        name: String,
-        #[arg(short, long, value_enum, default_value_t = Database::Postgres)]
-        db: Database,
+        name: Option<String>,
+        #[arg(short, long, value_enum)]
+        db: Option<Database>,
     },
     /// Start existing project
+    #[command(hide = true)]
     Up,
     /// Stop existing project
+    #[command(hide = true)]
     Down,
 }
 
-#[derive(ValueEnum, Clone, Debug, PartialEq)]
+#[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
 #[value(rename_all = "lower")]
 pub enum Database {
     Postgres,
     MySql,
     MariaDb,
+}
+
+impl Database {
+    pub fn port(&self) -> u16 {
+        match self {
+            Database::Postgres => 5432,
+            Database::MySql | Database::MariaDb => 3306,
+        }
+    }
+
+    pub fn cargo_feature(&self) -> &'static str {
+        match self {
+            Database::Postgres => "database-postgres",
+            Database::MySql | Database::MariaDb => "database-mysql",
+        }
+    }
+
+    pub fn url(&self) -> String {
+        format!(
+            "{self}://{}:{}@db:{}/{}",
+            crate::DB_USER,
+            crate::DB_PASSWORD,
+            self.port(),
+            crate::DB_NAME
+        )
+    }
 }
 
 impl fmt::Display for Database {
@@ -103,8 +131,8 @@ mod tests {
             panic!("expected {} got {:?}", command, cli.command)
         };
 
-        assert_eq!(name, app_name);
-        assert_eq!(db, Database::Postgres);
+        assert_eq!(name, Some(app_name.to_string()));
+        assert_eq!(db, None);
     }
 
     #[test]
@@ -118,8 +146,8 @@ mod tests {
             panic!("expected {} got {:?}", command, cli.command)
         };
 
-        assert_eq!(name, app_name);
-        assert_eq!(db, Database::MariaDb);
+        assert_eq!(name, Some(app_name.to_string()));
+        assert_eq!(db, Some(Database::MariaDb));
     }
 
     #[test]
@@ -133,8 +161,8 @@ mod tests {
             panic!("expected {} got {:?}", command, cli.command)
         };
 
-        assert_eq!(name, app_name);
-        assert_eq!(db, Database::MariaDb);
+        assert_eq!(name, Some(app_name.to_string()));
+        assert_eq!(db, Some(Database::MariaDb));
     }
 
     #[test]
@@ -162,14 +190,5 @@ mod tests {
         };
 
         assert_eq!(error.kind(), ErrorKind::InvalidSubcommand);
-    }
-
-    #[test]
-    fn it_does_not_accept_with_missing_required_argument() {
-        let Err(error) = parse_cli_args(&["new"]) else {
-            panic!("should not accept with missing required argument")
-        };
-
-        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
     }
 }

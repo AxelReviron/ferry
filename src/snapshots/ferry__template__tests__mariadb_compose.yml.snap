@@ -12,10 +12,10 @@ services:
     ports:
       - "8000:8000"
       - "5173:5173"
+    user: "${HOST_UID:?Set HOST_UID in .env (id -u)}:${HOST_GID:?Set HOST_GID in .env (id -g)}"
     environment:
       - SERVER_HOST=0.0.0.0
       - SERVER_PORT=8000
-      - DATABASE_URL=postgres://postgres:postgres@db:5432/laravel
     volumes:
       - .:/app
       - cargo_registry:/usr/local/cargo/registry
@@ -28,27 +28,27 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+      start_period: 1min
 
   db:
-    image: postgres:19
+    image: mariadb:12.3
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=laravel
+      - MARIADB_DATABASE=laravel
+      - MARIADB_USER=laravel
+      - MARIADB_PASSWORD=laravel
+      - MARIADB_RANDOM_ROOT_PASSWORD=yes
     volumes:
-      - /postgres_data:/var/lib/postgresql
+      - db_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d laravel"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 3s
-      retries: 5
-
+      retries: 10
 volumes:
-  postgres_data:
+  db_data:
   cargo_registry:
-    name:
-      laravel-rust-cargo-registry
+    external: true
+    name: laravel-rust-cargo-registry
   cargo_build:
+    external: true
     name: laravel-rust-cargo-build
-
-  # TODO: Others services

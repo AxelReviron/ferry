@@ -6,9 +6,16 @@ FROM rust:1.99-trixie
 
 COPY --from=node /usr/local/ /usr/local/
 
-RUN curl -fsSL https://laravel.com/install.sh | sh
+RUN curl -fsSL https://github.com/laravel/cli-releases/releases/download/v{{ laravel_cli_version }}/laravel-cli-installer.sh -o /tmp/laravel-installer.sh \
+    && LARAVEL_CLI_DISABLE_UPDATE=1 LARAVEL_CLI_INSTALL_DIR=/usr/local/bin sh /tmp/laravel-installer.sh \
+    && rm /tmp/laravel-installer.sh
 
-ENV PATH="/root/.laravel/bin:${PATH}"
+ENV HOME=/tmp
+
+ENV CARGO_BUILD_BUILD_DIR={{ cargo_build_volume_path }}
+
+RUN mkdir -p {{ cargo_registry_volume_path }} {{ cargo_build_volume_path }} \
+    && chmod 777 {{ cargo_registry_volume_path }} {{ cargo_build_volume_path }}
 
 WORKDIR /app
 

@@ -1,0 +1,14 @@
+  db:
+    image: mariadb:12.3
+    environment:
+      - MARIADB_DATABASE={{ db_name }}
+      - MARIADB_USER={{ db_user }}
+      - MARIADB_PASSWORD={{ db_password }}
+      - MARIADB_RANDOM_ROOT_PASSWORD=yes
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

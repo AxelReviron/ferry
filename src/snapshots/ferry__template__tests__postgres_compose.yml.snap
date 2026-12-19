@@ -1,0 +1,53 @@
+---
+source: src/template.rs
+expression: template.content
+---
+name: my-app
+
+services:
+  app:
+    build: .
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+      - "5173:5173"
+    user: "${HOST_UID:?Set HOST_UID in .env (id -u)}:${HOST_GID:?Set HOST_GID in .env (id -g)}"
+    environment:
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=8000
+    volumes:
+      - .:/app
+      - cargo_registry:/usr/local/cargo/registry
+      - cargo_build:/usr/local/cargo/build
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://127.0.0.1:8000/up" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 1min
+
+  db:
+    image: postgres:19
+    environment:
+      - POSTGRES_USER=laravel
+      - POSTGRES_PASSWORD=laravel
+      - POSTGRES_DB=laravel
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U laravel -d laravel"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+volumes:
+  db_data:
+  cargo_registry:
+    external: true
+    name: laravel-rust-cargo-registry
+  cargo_build:
+    external: true
+    name: laravel-rust-cargo-build
