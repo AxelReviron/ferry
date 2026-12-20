@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1](https://github.com/AxelReviron/ferry/compare/v0.1.0...v0.1.1) - 2026-12-20
+
+### Fixed
+
+- create a named user in the app container (closes #11) ([a2ffd4e](https://github.com/AxelReviron/ferry/commit/a2ffd4e755dcf79e914354833be8619bb04bfc32))
+
+### Other
+
+- *(release)* add commit links to the changelog ([7899f57](https://github.com/AxelReviron/ferry/commit/7899f578324796f6481d12d5c5d8465710189b28))
+
 ## [0.1.0](https://github.com/AxelReviron/ferry/releases/tag/v0.1.0) - 2026-12-19
 
 ### Added
