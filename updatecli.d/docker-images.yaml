@@ -1,0 +1,61 @@
+name: 'deps(docker): bump base images in the Dockerfile template'
+pipelineid: docker-images
+
+scms:
+  github:
+    kind: github
+    spec:
+      owner: AxelReviron
+      repository: ferry
+      branch: main
+      token: '{{ requiredEnv "GITHUB_TOKEN" }}'
+      commitusingapi: true
+
+actions:
+  pr:
+    kind: github/pullrequest
+    scmid: github
+    spec:
+      labels:
+        - dependencies
+
+sources:
+  rust:
+    name: Get latest Rust image tag on Debian Trixie
+    kind: dockerimage
+    spec:
+      image: rust
+      tagfilter: '^\d+\.\d+-trixie$'
+      versionfilter:
+        kind: regex/semver
+        regex: '^(\d+\.\d+)-trixie$'
+  node:
+    name: Get latest Node LTS image tag on Debian Trixie (slim)
+    kind: dockerimage
+    spec:
+      image: node
+      tagfilter: '^\d+-trixie-slim$'
+      versionfilter:
+        kind: regex/semver
+        # Even major versions only: odd ones never become LTS
+        regex: '^(\d*[02468])-trixie-slim$'
+
+targets:
+  rust:
+    name: 'deps(docker): bump Rust image to {{ source "rust" }}'
+    kind: file
+    scmid: github
+    sourceid: rust
+    spec:
+      file: src/templates/common/Dockerfile.j2
+      matchpattern: 'FROM rust:\d+\.\d+-trixie'
+      replacepattern: 'FROM rust:{{ source "rust" }}-trixie'
+  node:
+    name: 'deps(docker): bump Node image to {{ source "node" }}'
+    kind: file
+    scmid: github
+    sourceid: node
+    spec:
+      file: src/templates/common/Dockerfile.j2
+      matchpattern: 'ARG NODE_VERSION=\d+'
+      replacepattern: 'ARG NODE_VERSION={{ source "node" }}'
