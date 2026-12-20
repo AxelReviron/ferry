@@ -2,7 +2,7 @@ ARG NODE_VERSION=26
 
 FROM node:${NODE_VERSION}-trixie-slim AS node
 
-FROM rust:1.99-trixie
+FROM rust:1.100-trixie
 
 COPY --from=node /usr/local/ /usr/local/
 
