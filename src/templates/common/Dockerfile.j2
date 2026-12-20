@@ -10,12 +10,21 @@ RUN curl -fsSL https://github.com/laravel/cli-releases/releases/download/v{{ lar
     && LARAVEL_CLI_DISABLE_UPDATE=1 LARAVEL_CLI_INSTALL_DIR=/usr/local/bin sh /tmp/laravel-installer.sh \
     && rm /tmp/laravel-installer.sh
 
-ENV HOME=/tmp
-
 ENV CARGO_BUILD_BUILD_DIR={{ cargo_build_volume_path }}
 
+ARG HOST_UID
+ARG HOST_GID
+
+RUN : "${HOST_UID:?HOST_UID build arg is required}" "${HOST_GID:?HOST_GID build arg is required}"
+
+RUN getent group "$HOST_GID" > /dev/null || groupadd --gid "$HOST_GID" ferry
+
+RUN useradd --uid "$HOST_UID" --gid "$HOST_GID" --create-home --shell /bin/bash ferry
+
 RUN mkdir -p {{ cargo_registry_volume_path }} {{ cargo_build_volume_path }} \
-    && chmod 777 {{ cargo_registry_volume_path }} {{ cargo_build_volume_path }}
+    && chown "$HOST_UID:$HOST_GID" {{ cargo_registry_volume_path }} {{ cargo_build_volume_path }}
+
+USER ferry
 
 WORKDIR /app
 

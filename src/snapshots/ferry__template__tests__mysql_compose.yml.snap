@@ -6,13 +6,16 @@ name: my-app
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        HOST_UID: "${HOST_UID:?Set HOST_UID in .env (id -u)}"
+        HOST_GID: "${HOST_GID:?Set HOST_GID in .env (id -g)}"
     env_file:
       - .env
     ports:
       - "8000:8000"
       - "5173:5173"
-    user: "${HOST_UID:?Set HOST_UID in .env (id -u)}:${HOST_GID:?Set HOST_GID in .env (id -g)}"
     environment:
       - SERVER_HOST=0.0.0.0
       - SERVER_PORT=8000
