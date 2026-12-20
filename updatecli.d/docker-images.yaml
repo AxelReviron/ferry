@@ -29,6 +29,8 @@ sources:
       versionfilter:
         kind: regex/semver
         regex: '^(\d+\.\d+)-trixie$'
+    transformers:
+      - trimsuffix: '-trixie'
   node:
     name: Get latest Node LTS image tag on Debian Trixie (slim)
     kind: dockerimage
@@ -39,6 +41,8 @@ sources:
         kind: regex/semver
         # Even major versions only: odd ones never become LTS
         regex: '^(\d*[02468])-trixie-slim$'
+    transformers:
+      - trimsuffix: '-trixie-slim'
 
 targets:
   rust:
@@ -48,7 +52,7 @@ targets:
     sourceid: rust
     spec:
       file: src/templates/common/Dockerfile.j2
-      matchpattern: 'FROM rust:\d+\.\d+-trixie'
+      matchpattern: 'FROM rust:\S+'
       replacepattern: 'FROM rust:{{ source "rust" }}-trixie'
   node:
     name: 'deps(docker): bump Node image to {{ source "node" }}'
@@ -57,5 +61,5 @@ targets:
     sourceid: node
     spec:
       file: src/templates/common/Dockerfile.j2
-      matchpattern: 'ARG NODE_VERSION=\d+'
+      matchpattern: 'ARG NODE_VERSION=\S+'
       replacepattern: 'ARG NODE_VERSION={{ source "node" }}'
