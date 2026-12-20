@@ -22,9 +22,9 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/AxelReviron/ferry/relea
 ## Usage
 
 ```sh
-ferry new my-app            # create a new project (PostgreSQL by default)
+ferry new my-app            # create a new project
 ferry new my-app --db mysql # choose another database
-ferry up                    # start the project
-ferry down                  # stop the project
+ferry up                    # start the project (coming soon)
+ferry down                  # stop the project (coming soon)
 ferry --help
 ```
