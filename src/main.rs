@@ -157,7 +157,7 @@ fn create_project(name: Option<String>, db: Option<Database>) {
     let ctx = template::build_context(&name, &db);
     let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
 
-    if let Err(e) = build_tools_img(&templates) {
+    if let Err(e) = build_tools_img(&templates, &user) {
         helper::fail(&format!("Could not build the tools image: {e}"));
     }
 
@@ -167,7 +167,7 @@ fn create_project(name: Option<String>, db: Option<Database>) {
         }
     }
 
-    if let Err(e) = run_laravel_new(&name, &user, &CARGO_REGISTRY_VOLUME, &CARGO_BUILD_VOLUME) {
+    if let Err(e) = run_laravel_new(&name, &CARGO_REGISTRY_VOLUME, &CARGO_BUILD_VOLUME) {
         helper::fail(&format!("Could not create the Laravel application: {e}"));
     }
 
@@ -285,7 +285,7 @@ fn validate_app_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn build_tools_img(templates: &[TemplateFile]) -> std::io::Result<()> {
+fn build_tools_img(templates: &[TemplateFile], user: &User) -> std::io::Result<()> {
     let dockerfile = templates
         .iter()
         .find(|file| file.name == "Dockerfile")
@@ -295,7 +295,16 @@ fn build_tools_img(templates: &[TemplateFile]) -> std::io::Result<()> {
     spinner.start("Creating tools image...");
 
     let mut child = process::Command::new("docker")
-        .args(["build", "-t", TOOLS_IMG_NAME, "-"])
+        .args([
+            "build",
+            "--build-arg",
+            &format!("HOST_UID={}", user.uid),
+            "--build-arg",
+            &format!("HOST_GID={}", user.gid),
+            "-t",
+            TOOLS_IMG_NAME,
+            "-",
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -336,15 +345,11 @@ fn create_volume(volume_name: &str) -> std::io::Result<()> {
 
 fn run_laravel_new(
     name: &str,
-    user: &User,
     registry_volume: &DockerVolume,
     build_volume: &DockerVolume,
 ) -> std::io::Result<()> {
     let spinner = cliclack::spinner();
     spinner.start("Creating Laravel application...");
-
-    let uid = &user.uid;
-    let gid = &user.gid;
 
     let current_dir = filesystem::get_current_dir();
     let app_volume = format!("{}:/app", current_dir.display());
@@ -361,8 +366,6 @@ fn run_laravel_new(
             &format!("{}:{}", build_volume.name, build_volume.path),
             "-w",
             "/app",
-            "--user",
-            &format!("{uid}:{gid}"),
             TOOLS_IMG_NAME,
             "laravel",
             "new",
@@ -419,7 +422,7 @@ fn start_project(name: &str) -> std::io::Result<()> {
     spinner.start("Starting containers...");
 
     let output = process::Command::new("docker")
-        .args(["compose", "up", "-d", "--wait"])
+        .args(["compose", "up", "-d", "--build", "--wait"])
         .current_dir(name)
         .output()?;
 

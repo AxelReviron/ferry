@@ -2,14 +2,17 @@ name: {{ app_name }}
 
 services:
   {{ app_service_name }}:
-    build: .
+    build:
+      context: .
+      args:
+        HOST_UID: "${HOST_UID:?Set HOST_UID in .env (id -u)}"
+        HOST_GID: "${HOST_GID:?Set HOST_GID in .env (id -g)}"
     env_file:
       - .env
     ports:
       {% for port in app_service_ports %}
       - "{{ port }}:{{ port }}"
       {% endfor %}
-    user: "${HOST_UID:?Set HOST_UID in .env (id -u)}:${HOST_GID:?Set HOST_GID in .env (id -g)}"
     environment:
       - SERVER_HOST=0.0.0.0
       - SERVER_PORT={{ app_http_port }}
