@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/AxelReviron/ferry/compare/v0.1.1...v0.1.2) - 2026-12-20
+
+### Other
+
+- deps(docker): bump Rust image to 1.100 ([2d5567d](https://github.com/AxelReviron/ferry/commit/2d5567da2a3cedf6a7d6b13f1199cc55ff5de066))
+- strip tag suffix from docker image versions ([b5803f7](https://github.com/AxelReviron/ferry/commit/b5803f7adafdcd89304a0f54616069a26b5632d3))
+- track docker base images with updatecli (closes #17) ([7ad7d1a](https://github.com/AxelReviron/ferry/commit/7ad7d1a76972d3b8502ee40b4552b55f13acc8a2))
+- replace tracked versions with placeholders in template snapshots ([3d99a5a](https://github.com/AxelReviron/ferry/commit/3d99a5a591e3435be9127aa1136d690dcaadc16f))
+- automate dependency updates with updatecli (closes #10) ([c66c602](https://github.com/AxelReviron/ferry/commit/c66c602fab6c27f498101081750a62c69a8b8806))
+- pin github actions to commit shas ([364b4c2](https://github.com/AxelReviron/ferry/commit/364b4c2cb1ad5d4428e8256200887d6efaf8f83d))
+- add updatecli manifest for cargo and github actions ([41158cc](https://github.com/AxelReviron/ferry/commit/41158cca5b1d20f635079dfabb3a24a19bb5b7d2))
+- update issue templates ([090f677](https://github.com/AxelReviron/ferry/commit/090f677ece0959d25ee065ce8b246d085a49137b))
+
 ## [0.1.1](https://github.com/AxelReviron/ferry/compare/v0.1.0...v0.1.1) - 2026-12-20
 
 ### Fixed
