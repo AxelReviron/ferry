@@ -1,11 +1,30 @@
 name: Ferry dependencies
 
+scms:
+  github:
+    kind: github
+    spec:
+      owner: AxelReviron
+      repository: ferry
+      branch: main
+      token: '{{ requiredEnv "GITHUB_TOKEN" }}'
+      commitusingapi: true
+
+actions:
+  pr:
+    kind: github/pullrequest
+    scmid: github
+    spec:
+      labels:
+        - dependencies
+
 autodiscovery:
+  scmid: github
+  actionid: pr
+  groupby: individual
   crawlers:
-    # Rust dependencies declared in Cargo.toml (requires cargo-edit for cargo upgrade)
     cargo:
       rootdir: "."
-    # Actions used in .github/workflows, pinned to a commit SHA with the version as a comment
     github/action:
       rootdir: "."
       digest: true
