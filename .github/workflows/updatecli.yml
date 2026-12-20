@@ -1,0 +1,36 @@
+name: Updatecli
+
+on:
+  schedule:
+    # Every Monday at 06:00 UTC
+    - cron: "0 6 * * 1"
+  # Allows running it manually from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  updatecli:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate GitHub App token
+        id: generate-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DEPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPS_APP_PRIVATE_KEY }}
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Install cargo-edit
+        run: cargo install cargo-edit --locked
+      - name: Install updatecli
+        uses: updatecli/updatecli-action@46914499113c0dc093e64a1b77dd6b6b6141dedc # v3.14.0
+      - name: Run updatecli
+        run: updatecli pipeline apply
+        env:
+          GITHUB_TOKEN: ${{ steps.generate-token.outputs.token }}

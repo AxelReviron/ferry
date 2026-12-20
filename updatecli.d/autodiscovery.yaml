@@ -1,0 +1,30 @@
+name: Ferry dependencies
+
+scms:
+  github:
+    kind: github
+    spec:
+      owner: AxelReviron
+      repository: ferry
+      branch: main
+      token: '{{ requiredEnv "GITHUB_TOKEN" }}'
+      commitusingapi: true
+
+actions:
+  pr:
+    kind: github/pullrequest
+    scmid: github
+    spec:
+      labels:
+        - dependencies
+
+autodiscovery:
+  scmid: github
+  actionid: pr
+  groupby: individual
+  crawlers:
+    cargo:
+      rootdir: "."
+    github/action:
+      rootdir: "."
+      digest: true
