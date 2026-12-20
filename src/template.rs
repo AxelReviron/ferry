@@ -98,12 +98,24 @@ mod tests {
         let env = build_env();
         let name = "my-app";
 
-        for db in Database::value_variants() {
-            let ctx = build_context(name, db);
+        let mut settings = insta::Settings::clone_current();
 
-            for template in render_templates(&env, &ctx) {
-                insta::assert_snapshot!(format!("{db}_{}", template.name), template.content);
+        settings.add_filter(r"rust:\d+\.\d+-trixie", "rust:[RUST_VERSION]-trixie");
+        settings.add_filter(r"NODE_VERSION=\d+", "NODE_VERSION=[NODE_VERSION]");
+        settings.add_filter(
+            r"releases/download/v\d+\.\d+\.\d+/",
+            "releases/download/v[LARAVEL_CLI_VERSION]/",
+        );
+        settings.add_filter(r"image: ([^\s:]+):[\d.]+", "image: ${1}:[IMAGE_VERSION]");
+
+        settings.bind(|| {
+            for db in Database::value_variants() {
+                let ctx = build_context(name, db);
+
+                for template in render_templates(&env, &ctx) {
+                    insta::assert_snapshot!(format!("{db}_{}", template.name), template.content);
+                }
             }
-        }
+        });
     }
 }

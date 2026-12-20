@@ -34,7 +34,7 @@ services:
       start_period: 1m
 
   db:
-    image: postgres:19
+    image: postgres:[IMAGE_VERSION]
     environment:
       - POSTGRES_USER=laravel
       - POSTGRES_PASSWORD=laravel
