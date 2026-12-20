@@ -34,7 +34,7 @@ services:
       start_period: 1m
 
   db:
-    image: mysql:9.7
+    image: mysql:[IMAGE_VERSION]
     environment:
       - MYSQL_DATABASE=laravel
       - MYSQL_USER=laravel

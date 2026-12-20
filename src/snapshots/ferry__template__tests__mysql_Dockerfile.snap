@@ -2,15 +2,15 @@
 source: src/template.rs
 expression: template.content
 ---
-ARG NODE_VERSION=26
+ARG NODE_VERSION=[NODE_VERSION]
 
 FROM node:${NODE_VERSION}-trixie-slim AS node
 
-FROM rust:1.99-trixie
+FROM rust:[RUST_VERSION]-trixie
 
 COPY --from=node /usr/local/ /usr/local/
 
-RUN curl -fsSL https://github.com/laravel/cli-releases/releases/download/v0.5.5/laravel-cli-installer.sh -o /tmp/laravel-installer.sh \
+RUN curl -fsSL https://github.com/laravel/cli-releases/releases/download/v[LARAVEL_CLI_VERSION]/laravel-cli-installer.sh -o /tmp/laravel-installer.sh \
     && LARAVEL_CLI_DISABLE_UPDATE=1 LARAVEL_CLI_INSTALL_DIR=/usr/local/bin sh /tmp/laravel-installer.sh \
     && rm /tmp/laravel-installer.sh
 
