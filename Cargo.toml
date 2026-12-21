@@ -1,6 +1,6 @@
 [package]
 name = "ferry"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 description = "Create laravel rust app containerized effortlessly"
 repository = "https://github.com/AxelReviron/ferry"
