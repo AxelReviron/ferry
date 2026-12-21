@@ -1,0 +1,44 @@
+name: 'deps(laravel): bump Laravel CLI'
+pipelineid: laravel-cli
+
+scms:
+  github:
+    kind: github
+    spec:
+      owner: AxelReviron
+      repository: ferry
+      branch: main
+      token: '{{ requiredEnv "GITHUB_TOKEN" }}'
+      commitusingapi: true
+
+actions:
+  pr:
+    kind: github/pullrequest
+    scmid: github
+    spec:
+      labels:
+        - dependencies
+
+sources:
+  laravel-cli:
+    name: Get latest Laravel CLI release
+    kind: githubrelease
+    spec:
+      owner: laravel
+      repository: cli-releases
+      token: '{{ requiredEnv "GITHUB_TOKEN" }}'
+      versionfilter:
+        kind: semver
+    transformers:
+      - trimprefix: 'v'
+
+targets:
+  laravel-cli:
+    name: 'deps(laravel): bump Laravel CLI to {{ source "laravel-cli" }}'
+    kind: file
+    scmid: github
+    sourceid: laravel-cli
+    spec:
+      file: src/main.rs
+      matchpattern: 'const LARAVEL_CLI_VERSION: &str = "[^"]*";'
+      replacepattern: 'const LARAVEL_CLI_VERSION: &str = "{{ source "laravel-cli" }}";'
