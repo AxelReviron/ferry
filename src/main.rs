@@ -10,12 +10,12 @@ use crate::template::TemplateFile;
 use clap::{Parser, ValueEnum};
 use cliclack::Select;
 use console::style;
-use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process;
 use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
+use std::{fs, io};
 
 struct DockerVolume {
     name: &'static str,
@@ -117,7 +117,9 @@ const GRADIENTS: [[u8; 7]; 4] = [
 fn main() {
     let cli = Cli::parse();
 
-    ensure_docker_is_ready();
+    if let Err(e) = ensure_docker_is_ready() {
+        helper::fail(&e.to_string());
+    }
 
     match cli.command {
         Command::New { name, db } => {
@@ -134,26 +136,37 @@ fn main() {
     }
 }
 
-fn ensure_docker_is_ready() {
+fn ensure_docker_is_ready() -> io::Result<()> {
     if !preflight::is_docker_running() {
-        helper::fail("Docker is not installed or not running");
+        return Err(io::Error::other("Docker is not installed or not running"));
     }
 
     if !preflight::is_docker_compose_installed() {
-        helper::fail("Docker compose v2 is not installed");
+        return Err(io::Error::other("Docker compose v2 is not installed"));
     }
+
+    Ok(())
 }
 
 fn create_project(name: Option<String>, db: Option<Database>) {
     display_banner();
     let _ = cliclack::intro("Create a new Laravel Rust application");
 
-    let (name, db) = get_app_specs(name, db);
+    let (name, db) = match get_app_specs(name, db) {
+        Ok(specs) => specs,
+        Err(e) => helper::fail(&e.to_string()),
+    };
 
-    ensure_required_ports_are_available();
+    if let Err(e) = ensure_required_ports_are_available() {
+        helper::fail(&e.to_string());
+    }
 
     let env = template::build_env();
-    let user = filesystem::get_user();
+    let user = match filesystem::get_user() {
+        Ok(u) => u,
+        Err(e) => helper::fail(&format!("Could not get the user: {e}")),
+    };
+
     let ctx = template::build_context(&name, &db);
     let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
 
@@ -207,55 +220,56 @@ fn create_project(name: Option<String>, db: Option<Database>) {
     let _ = cliclack::outro(format!("App available at http://localhost:{APP_HTTP_PORT}"));
 }
 
-fn ensure_required_ports_are_available() {
+fn ensure_required_ports_are_available() -> io::Result<()> {
     // TODO: Ask user if he want to stop container already using port ?
     for &port in APP_SERVICE.ports {
         match preflight::is_required_port_available(port) {
             Ok(true) => (),
-            Ok(false) => helper::fail(&format!(
-                "{} requires port {} which is already in use",
-                APP_SERVICE.name, port
-            )),
+            Ok(false) => {
+                return Err(io::Error::other(format!(
+                    "{} requires port {} which is already in use",
+                    APP_SERVICE.name, port
+                )));
+            }
             Err(e) => helper::warning(&format!(
                 "Could not check port {} for {}: {}",
                 port, APP_SERVICE.name, e
             )),
         }
     }
+
+    Ok(())
 }
 
-fn get_app_specs(name: Option<String>, db: Option<Database>) -> (String, Database) {
-    let name: String = name.unwrap_or_else(|| {
-        cliclack::input("What is your application name?")
+fn get_app_specs(name: Option<String>, db: Option<Database>) -> io::Result<(String, Database)> {
+    let name = match name {
+        Some(name) => name,
+        None => cliclack::input("What is your application name?")
             .placeholder("my-app")
             .validate(|input: &String| validate_app_name(input))
-            .interact()
-            .unwrap_or_else(|e| {
-                helper::fail(&format!("Could not get app name: {e}"));
-            })
-    });
+            .interact()?,
+    };
 
-    if let Err(message) = validate_app_name(&name) {
-        helper::fail(&message);
-    }
+    validate_app_name(&name).map_err(io::Error::other)?;
 
     if Path::new(&name).exists() {
-        helper::fail(&format!("A directory named {name} already exists"));
+        return Err(io::Error::other(format!(
+            "A directory named {name} already exists"
+        )));
     }
 
-    let db: Database = db.unwrap_or_else(|| {
+    let db = if let Some(db) = db {
+        db
+    } else {
         let mut select: Select<Database> = cliclack::select("Which database do you want to use?")
             .initial_value(Database::Postgres);
         for variant in Database::value_variants() {
             select = select.item(variant.clone(), variant.to_string(), "");
         }
+        select.interact()?
+    };
 
-        select.interact().unwrap_or_else(|e| {
-            helper::fail(&format!("Could not get database: {e}"));
-        })
-    });
-
-    (name, db)
+    Ok((name, db))
 }
 
 fn validate_app_name(name: &str) -> Result<(), String> {
@@ -285,7 +299,7 @@ fn validate_app_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn build_tools_img(templates: &[TemplateFile], user: &User) -> std::io::Result<()> {
+fn build_tools_img(templates: &[TemplateFile], user: &User) -> io::Result<()> {
     let dockerfile = templates
         .iter()
         .find(|file| file.name == "Dockerfile")
@@ -316,9 +330,10 @@ fn build_tools_img(templates: &[TemplateFile], user: &User) -> std::io::Result<(
     }
 
     let output = child.wait_with_output()?;
+
     if !output.status.success() {
         spinner.error("Could not build the tools image");
-        helper::fail(&String::from_utf8_lossy(&output.stderr));
+        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
     }
 
     spinner.stop("Tools image created");
@@ -326,7 +341,7 @@ fn build_tools_img(templates: &[TemplateFile], user: &User) -> std::io::Result<(
     Ok(())
 }
 
-fn create_volume(volume_name: &str) -> std::io::Result<()> {
+fn create_volume(volume_name: &str) -> io::Result<()> {
     let spinner = cliclack::spinner();
     spinner.start(format!("Creating {volume_name} volume..."));
 
@@ -336,7 +351,7 @@ fn create_volume(volume_name: &str) -> std::io::Result<()> {
 
     if !output.status.success() {
         spinner.error(format!("Could not create {volume_name} volume"));
-        helper::fail(&String::from_utf8_lossy(&output.stderr));
+        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
     }
     spinner.stop(format!("{volume_name} volume created"));
 
@@ -347,11 +362,11 @@ fn run_laravel_new(
     name: &str,
     registry_volume: &DockerVolume,
     build_volume: &DockerVolume,
-) -> std::io::Result<()> {
+) -> io::Result<()> {
     let spinner = cliclack::spinner();
     spinner.start("Creating Laravel application...");
 
-    let current_dir = filesystem::get_current_dir();
+    let current_dir = filesystem::get_current_dir()?;
     let app_volume = format!("{}:/app", current_dir.display());
 
     let mut child = process::Command::new("docker")
@@ -392,7 +407,7 @@ fn run_laravel_new(
 
     if !output.success() {
         spinner.error("Could not create the Laravel application");
-        helper::fail(&lines.join("\n"));
+        return Err(io::Error::other(lines.join("\n")));
     }
 
     spinner.stop("Laravel application created");
@@ -400,7 +415,7 @@ fn run_laravel_new(
     Ok(())
 }
 
-fn add_host_user_to_env(name: &str, user: &User) -> std::io::Result<()> {
+fn add_host_user_to_env(name: &str, user: &User) -> io::Result<()> {
     let env_path = Path::new(name).join(".env");
     let env_example_path = Path::new(name).join(".env.example");
 
@@ -417,7 +432,7 @@ fn add_host_user_to_env(name: &str, user: &User) -> std::io::Result<()> {
     Ok(())
 }
 
-fn start_project(name: &str) -> std::io::Result<()> {
+fn start_project(name: &str) -> io::Result<()> {
     let spinner = cliclack::spinner();
     spinner.start("Starting containers...");
 
@@ -428,14 +443,14 @@ fn start_project(name: &str) -> std::io::Result<()> {
 
     if !output.status.success() {
         spinner.error("Could not start app containers");
-        helper::fail(&String::from_utf8_lossy(&output.stderr));
+        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
     }
     spinner.stop("App containers started");
 
     Ok(())
 }
 
-fn execute_app_migrations(name: &str) -> std::io::Result<()> {
+fn execute_app_migrations(name: &str) -> io::Result<()> {
     let spinner = cliclack::spinner();
     spinner.start("Executing app migrations...");
 
@@ -453,7 +468,7 @@ fn execute_app_migrations(name: &str) -> std::io::Result<()> {
 
     if !output.status.success() {
         spinner.error("Could not execute app migrations");
-        helper::fail(&String::from_utf8_lossy(&output.stderr));
+        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
     }
     spinner.stop("App migrations executed");
 
@@ -464,7 +479,7 @@ fn stop_project() {
     println!("Down");
 }
 
-fn configure_database(name: &str, db: &Database) -> std::io::Result<()> {
+fn configure_database(name: &str, db: &Database) -> io::Result<()> {
     for file in [".env", ".env.example"] {
         let env_path = Path::new(name).join(file);
 
