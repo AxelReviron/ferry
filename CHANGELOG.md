@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3](https://github.com/AxelReviron/ferry/compare/v0.1.2...v0.1.3) - 2026-12-21
+
+### Other
+
+- track laravel cli version with updatecli ([610007b](https://github.com/AxelReviron/ferry/commit/610007b530af21f0ad56e1ae947b8a800bab04de))
+- remove the default database claim from the readme ([e1253f9](https://github.com/AxelReviron/ferry/commit/e1253f9b97ddf7f242b15823ff420d6f78b088a5))
+- move contributing guide to CONTRIBUTING.md ([41d9450](https://github.com/AxelReviron/ferry/commit/41d9450df493f595966788444b54091ae7558d4b))
+
 ## [0.1.2](https://github.com/AxelReviron/ferry/compare/v0.1.1...v0.1.2) - 2026-12-20
 
 ### Other
