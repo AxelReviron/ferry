@@ -7,6 +7,7 @@ mod template;
 use crate::cli::{Cli, Command, Database};
 use crate::filesystem::User;
 use crate::template::TemplateFile;
+use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use cliclack::Select;
 use console::style;
@@ -117,21 +118,25 @@ const GRADIENTS: [[u8; 7]; 4] = [
 fn main() {
     let cli = Cli::parse();
 
-    if let Err(e) = ensure_docker_is_ready() {
-        helper::fail(&e.to_string());
+    if let Err(e) = run(cli) {
+        helper::fail(&format!("{e:#}"));
     }
+}
+
+fn run(cli: Cli) -> anyhow::Result<()> {
+    ensure_docker_is_ready()?;
 
     match cli.command {
-        Command::New { name, db } => {
-            create_project(name, db);
-        }
+        Command::New { name, db } => create_project(name, db),
         Command::Up => {
             // TODO: Get compose path from cmd arg
             // start_project();
+            Ok(())
         }
         Command::Down => {
             // TODO: Get compose path from cmd arg
             stop_project();
+            Ok(())
         }
     }
 }
@@ -148,76 +153,51 @@ fn ensure_docker_is_ready() -> io::Result<()> {
     Ok(())
 }
 
-fn create_project(name: Option<String>, db: Option<Database>) {
+fn create_project(name: Option<String>, db: Option<Database>) -> anyhow::Result<()> {
     display_banner();
     let _ = cliclack::intro("Create a new Laravel Rust application");
 
-    let (name, db) = match get_app_specs(name, db) {
-        Ok(specs) => specs,
-        Err(e) => helper::fail(&e.to_string()),
-    };
+    let (name, db) = get_app_specs(name, db)?;
 
-    if let Err(e) = ensure_required_ports_are_available() {
-        helper::fail(&e.to_string());
-    }
+    ensure_required_ports_are_available()?;
 
     let env = template::build_env();
-    let user = match filesystem::get_user() {
-        Ok(u) => u,
-        Err(e) => helper::fail(&format!("Could not get the user: {e}")),
-    };
+    let user = filesystem::get_user()?;
 
     let ctx = template::build_context(&name, &db);
     let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
 
-    if let Err(e) = build_tools_img(&templates, &user) {
-        helper::fail(&format!("Could not build the tools image: {e}"));
-    }
+    build_tools_img(&templates, &user).context("Could not build the tools image")?;
 
     for volume in [CARGO_REGISTRY_VOLUME.name, CARGO_BUILD_VOLUME.name] {
-        if let Err(e) = create_volume(volume) {
-            helper::fail(&format!("Could not create volume {volume}: {e}"));
-        }
+        create_volume(volume).with_context(|| format!("Could not create volume {volume}"))?;
     }
 
-    if let Err(e) = run_laravel_new(&name, &CARGO_REGISTRY_VOLUME, &CARGO_BUILD_VOLUME) {
-        helper::fail(&format!("Could not create the Laravel application: {e}"));
-    }
+    run_laravel_new(&name, &CARGO_REGISTRY_VOLUME, &CARGO_BUILD_VOLUME)
+        .context("Could not create the Laravel application")?;
 
-    if let Err(e) = add_host_user_to_env(&name, &user) {
-        helper::fail(&format!("Could not update the .env file: {e}"));
-    }
+    add_host_user_to_env(&name, &user).context("Could not update the .env file")?;
 
-    if let Err(e) = configure_database(&name, &db) {
-        helper::fail(&format!("Could not configure the database: {e}"));
-    }
+    configure_database(&name, &db).context("Could not configure the database")?;
 
     for template in templates {
         let path = Path::new(&name).join(template.name);
 
-        if let Err(e) = fs::write(&path, template.content) {
-            helper::fail(&format!("Could not write {}: {}", path.display(), e));
-        }
+        fs::write(&path, template.content)
+            .with_context(|| format!("Could not write {}", path.display()))?;
     }
 
     let vite_config_path = Path::new(&name).join("vite.config.ts");
-    if let Err(e) =
-        filesystem::replace_file_content(&vite_config_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
-    {
-        helper::fail(&format!(
-            "Could not update vite.config.ts: {e}. Set server.host to '0.0.0.0' and server.hmr.host to 'localhost' manually"
-        ));
-    }
+    filesystem::replace_file_content(&vite_config_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
+        .context("Could not update vite.config.ts.")?;
 
-    if let Err(e) = start_project(&name) {
-        helper::fail(&format!("Could not start app containers: {e}"));
-    }
+    start_project(&name).context("Could not start app containers")?;
 
-    if let Err(e) = execute_app_migrations(&name) {
-        helper::fail(&format!("Could not execute app migrations: {e}"));
-    }
+    execute_app_migrations(&name).context("Could not execute app migrations")?;
 
     let _ = cliclack::outro(format!("App available at http://localhost:{APP_HTTP_PORT}"));
+
+    Ok(())
 }
 
 fn ensure_required_ports_are_available() -> io::Result<()> {
@@ -332,7 +312,7 @@ fn build_tools_img(templates: &[TemplateFile], user: &User) -> io::Result<()> {
     let output = child.wait_with_output()?;
 
     if !output.status.success() {
-        spinner.error("Could not build the tools image");
+        spinner.error("Failed");
         return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
     }
 
@@ -350,7 +330,7 @@ fn create_volume(volume_name: &str) -> io::Result<()> {
         .output()?;
 
     if !output.status.success() {
-        spinner.error(format!("Could not create {volume_name} volume"));
+        spinner.error("Failed");
         return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
     }
     spinner.stop(format!("{volume_name} volume created"));
@@ -406,7 +386,7 @@ fn run_laravel_new(
     let output = child.wait()?;
 
     if !output.success() {
-        spinner.error("Could not create the Laravel application");
+        spinner.error("Failed");
         return Err(io::Error::other(lines.join("\n")));
     }
 
@@ -442,7 +422,7 @@ fn start_project(name: &str) -> io::Result<()> {
         .output()?;
 
     if !output.status.success() {
-        spinner.error("Could not start app containers");
+        spinner.error("Failed");
         return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
     }
     spinner.stop("App containers started");
@@ -467,7 +447,7 @@ fn execute_app_migrations(name: &str) -> io::Result<()> {
         .output()?;
 
     if !output.status.success() {
-        spinner.error("Could not execute app migrations");
+        spinner.error("Failed");
         return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
     }
     spinner.stop("App migrations executed");
