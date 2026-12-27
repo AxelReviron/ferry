@@ -61,9 +61,9 @@ const DB_CONFIG_URL_SEARCH: &str = "\"postgres://postgres@127.0.0.1/laravel\"";
 const BANNER: &str = r"
 ___________
 \_   _____/_________________ ___.__.
- |    __)/ __ \_  __ \_  __ <   |  |
- |     \\  ___/|  | \/|  | \/\___  |
- \___  / \___  >__|   |__|   / ____|
+ |    __)/ __ \_  __ \_  __ \   |  |
+ |      \  ___/|  | \/|  | \/\___  |
+ \___  / \___  \__|   |__|   / ____|
      \/      \/              \/
 
 ";
@@ -173,29 +173,77 @@ fn create_project(name: Option<String>, db: Option<Database>) -> anyhow::Result<
         create_volume(volume).with_context(|| format!("Could not create volume {volume}"))?;
     }
 
-    run_laravel_new(&name, &CARGO_REGISTRY_VOLUME, &CARGO_BUILD_VOLUME)
+    if let Err(e) = scaffold_app(&name, &db, &user, templates) {
+        let spinner = cliclack::spinner();
+        spinner.start("Cleaning up...");
+
+        match cleanup(&name) {
+            Ok(()) => spinner.stop(format!("Removed the {name} directory")),
+            Err(cleanup_error) => {
+                spinner.error("Failed");
+                helper::warning(&format!("{cleanup_error:#}"));
+            }
+        }
+
+        return Err(e);
+    }
+
+    let _ = cliclack::outro(format!("App available at http://localhost:{APP_HTTP_PORT}"));
+
+    Ok(())
+}
+
+fn scaffold_app(
+    name: &str,
+    db: &Database,
+    user: &User,
+    templates: Vec<TemplateFile>,
+) -> anyhow::Result<()> {
+    run_laravel_new(name, &CARGO_REGISTRY_VOLUME, &CARGO_BUILD_VOLUME)
         .context("Could not create the Laravel application")?;
 
-    add_host_user_to_env(&name, &user).context("Could not update the .env file")?;
+    add_host_user_to_env(name, user).context("Could not update the .env file")?;
 
-    configure_database(&name, &db).context("Could not configure the database")?;
+    configure_database(name, db).context("Could not configure the database")?;
 
     for template in templates {
-        let path = Path::new(&name).join(template.name);
+        let path = Path::new(name).join(template.name);
 
         fs::write(&path, template.content)
             .with_context(|| format!("Could not write {}", path.display()))?;
     }
 
-    let vite_config_path = Path::new(&name).join("vite.config.ts");
+    let vite_config_path = Path::new(name).join("vite.config.ts");
     filesystem::replace_file_content(&vite_config_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
-        .context("Could not update vite.config.ts.")?;
+        .context("Could not update vite.config.ts")?;
 
-    start_project(&name).context("Could not start app containers")?;
+    start_project(name).context("Could not start app containers")?;
 
-    execute_app_migrations(&name).context("Could not execute app migrations")?;
+    execute_app_migrations(name).context("Could not execute app migrations")?;
+    Ok(())
+}
 
-    let _ = cliclack::outro(format!("App available at http://localhost:{APP_HTTP_PORT}"));
+fn cleanup(name: &str) -> anyhow::Result<()> {
+    if Path::new(name).join("compose.yml").exists() {
+        let output = process::Command::new("docker")
+            .args(["compose", "down", "-v"])
+            .current_dir(name)
+            .output()
+            .context("Could not remove app containers and volumes")?;
+
+        if !output.status.success() {
+            anyhow::bail!(
+                "Could not remove app containers and volumes: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+
+    let app_path = Path::new(name);
+
+    if app_path.exists() {
+        fs::remove_dir_all(app_path).context("Could not remove app dir")?;
+    }
 
     Ok(())
 }
