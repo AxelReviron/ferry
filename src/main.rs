@@ -1,4 +1,5 @@
 mod cli;
+mod containers;
 mod filesystem;
 mod helper;
 mod preflight;
@@ -11,27 +12,9 @@ use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use cliclack::Select;
 use console::style;
-use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process;
-use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
-
-struct DockerVolume {
-    name: &'static str,
-    path: &'static str,
-}
-
-const CARGO_REGISTRY_VOLUME: DockerVolume = DockerVolume {
-    name: "laravel-rust-cargo-registry",
-    path: "/usr/local/cargo/registry",
-};
-
-const CARGO_BUILD_VOLUME: DockerVolume = DockerVolume {
-    name: "laravel-rust-cargo-build",
-    path: "/usr/local/cargo/build",
-};
 
 struct Service {
     name: &'static str,
@@ -45,7 +28,6 @@ const APP_SERVICE: Service = Service {
     name: "app",
     ports: &[APP_HTTP_PORT, VITE_PORT],
 };
-const TOOLS_IMG_NAME: &str = "ferry-tools";
 const LARAVEL_CLI_VERSION: &str = "0.5.5";
 const DB_USER: &str = "laravel";
 const DB_PASSWORD: &str = "laravel";
@@ -167,22 +149,31 @@ fn create_project(name: Option<String>, db: Option<Database>) -> anyhow::Result<
     let ctx = template::build_context(&name, &db);
     let templates: Vec<TemplateFile> = template::render_templates(&env, &ctx);
 
-    build_tools_img(&templates, &user).context("Could not build the tools image")?;
+    helper::with_spinner("Creating tools image...", "Tools image created", |_| {
+        containers::build_tools_img(&templates, &user).context("Could not build the tools image")
+    })?;
 
-    for volume in [CARGO_REGISTRY_VOLUME.name, CARGO_BUILD_VOLUME.name] {
-        create_volume(volume).with_context(|| format!("Could not create volume {volume}"))?;
+    for volume in [
+        containers::CARGO_REGISTRY_VOLUME.name,
+        containers::CARGO_BUILD_VOLUME.name,
+    ] {
+        helper::with_spinner(
+            &format!("Creating {volume} volume..."),
+            &format!("{volume} volume created"),
+            |_| {
+                containers::create_volume(volume)
+                    .with_context(|| format!("Could not create volume {volume}"))
+            },
+        )?;
     }
 
     if let Err(e) = scaffold_app(&name, &db, &user, templates) {
-        let spinner = cliclack::spinner();
-        spinner.start("Cleaning up...");
-
-        match cleanup(&name) {
-            Ok(()) => spinner.stop(format!("Removed the {name} directory")),
-            Err(cleanup_error) => {
-                spinner.error("Failed");
-                helper::warning(&format!("{cleanup_error:#}"));
-            }
+        if let Err(cleanup_error) = helper::with_spinner(
+            "Cleaning up...",
+            &format!("Removed the {name} directory"),
+            |_| cleanup(&name),
+        ) {
+            helper::warning(&format!("{cleanup_error:#}"));
         }
 
         return Err(e);
@@ -199,8 +190,14 @@ fn scaffold_app(
     user: &User,
     templates: Vec<TemplateFile>,
 ) -> anyhow::Result<()> {
-    run_laravel_new(name, &CARGO_REGISTRY_VOLUME, &CARGO_BUILD_VOLUME)
-        .context("Could not create the Laravel application")?;
+    helper::with_spinner(
+        "Creating Laravel application...",
+        "Laravel application created",
+        |spinner| {
+            containers::run_laravel_new(name, |line| spinner.set_message(line))
+                .context("Could not create the Laravel application")
+        },
+    )?;
 
     add_host_user_to_env(name, user).context("Could not update the .env file")?;
 
@@ -217,29 +214,26 @@ fn scaffold_app(
     filesystem::replace_file_content(&vite_config_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
         .context("Could not update vite.config.ts")?;
 
-    start_project(name).context("Could not start app containers")?;
+    helper::with_spinner("Starting containers...", "App containers started", |_| {
+        containers::start_containers(name).context("Could not start app containers")
+    })?;
 
-    execute_app_migrations(name).context("Could not execute app migrations")?;
+    helper::with_spinner(
+        "Executing app migrations...",
+        "App migrations executed",
+        |_| containers::run_migrations(name).context("Could not execute app migrations"),
+    )?;
+
     Ok(())
 }
 
 fn cleanup(name: &str) -> anyhow::Result<()> {
-    if Path::new(name).join("compose.yml").exists() {
-        let output = process::Command::new("docker")
-            .args(["compose", "down", "-v"])
-            .current_dir(name)
-            .output()
-            .context("Could not remove app containers and volumes")?;
-
-        if !output.status.success() {
-            anyhow::bail!(
-                "Could not remove app containers and volumes: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-        }
-    }
-
     let app_path = Path::new(name);
+
+    if app_path.join("compose.yml").exists() {
+        containers::remove_containers_and_volumes(name)
+            .context("Could not remove app containers and volumes")?;
+    }
 
     if app_path.exists() {
         fs::remove_dir_all(app_path).context("Could not remove app dir")?;
@@ -327,122 +321,6 @@ fn validate_app_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn build_tools_img(templates: &[TemplateFile], user: &User) -> io::Result<()> {
-    let dockerfile = templates
-        .iter()
-        .find(|file| file.name == "Dockerfile")
-        .expect("the Dockerfile template should exist");
-
-    let spinner = cliclack::spinner();
-    spinner.start("Creating tools image...");
-
-    let mut child = process::Command::new("docker")
-        .args([
-            "build",
-            "--build-arg",
-            &format!("HOST_UID={}", user.uid),
-            "--build-arg",
-            &format!("HOST_GID={}", user.gid),
-            "-t",
-            TOOLS_IMG_NAME,
-            "-",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-
-    {
-        let mut stdin = child.stdin.take().expect("stdin should be piped");
-        stdin.write_all(dockerfile.content.as_bytes())?;
-    }
-
-    let output = child.wait_with_output()?;
-
-    if !output.status.success() {
-        spinner.error("Failed");
-        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
-    }
-
-    spinner.stop("Tools image created");
-
-    Ok(())
-}
-
-fn create_volume(volume_name: &str) -> io::Result<()> {
-    let spinner = cliclack::spinner();
-    spinner.start(format!("Creating {volume_name} volume..."));
-
-    let output = process::Command::new("docker")
-        .args(["volume", "create", volume_name])
-        .output()?;
-
-    if !output.status.success() {
-        spinner.error("Failed");
-        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
-    }
-    spinner.stop(format!("{volume_name} volume created"));
-
-    Ok(())
-}
-
-fn run_laravel_new(
-    name: &str,
-    registry_volume: &DockerVolume,
-    build_volume: &DockerVolume,
-) -> io::Result<()> {
-    let spinner = cliclack::spinner();
-    spinner.start("Creating Laravel application...");
-
-    let current_dir = filesystem::get_current_dir()?;
-    let app_volume = format!("{}:/app", current_dir.display());
-
-    let mut child = process::Command::new("docker")
-        .args([
-            "run",
-            "--rm",
-            "-v",
-            app_volume.as_str(),
-            "-v",
-            &format!("{}:{}", registry_volume.name, registry_volume.path),
-            "-v",
-            &format!("{}:{}", build_volume.name, build_volume.path),
-            "-w",
-            "/app",
-            TOOLS_IMG_NAME,
-            "laravel",
-            "new",
-            name,
-            "--rust",
-        ])
-        .stderr(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()?;
-
-    let stderr = child.stderr.take().expect("stderr should be piped");
-    let mut lines: Vec<String> = Vec::new();
-
-    for line in BufReader::new(stderr).lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        spinner.set_message(&line);
-        lines.push(line);
-    }
-
-    let output = child.wait()?;
-
-    if !output.success() {
-        spinner.error("Failed");
-        return Err(io::Error::other(lines.join("\n")));
-    }
-
-    spinner.stop("Laravel application created");
-
-    Ok(())
-}
-
 fn add_host_user_to_env(name: &str, user: &User) -> io::Result<()> {
     let env_path = Path::new(name).join(".env");
     let env_example_path = Path::new(name).join(".env.example");
@@ -456,49 +334,6 @@ fn add_host_user_to_env(name: &str, user: &User) -> io::Result<()> {
         &env_example_path,
         "# Your user and group ids (`id -u` and `id -g`)\nHOST_UID=\nHOST_GID=",
     )?;
-
-    Ok(())
-}
-
-fn start_project(name: &str) -> io::Result<()> {
-    let spinner = cliclack::spinner();
-    spinner.start("Starting containers...");
-
-    let output = process::Command::new("docker")
-        .args(["compose", "up", "-d", "--build", "--wait"])
-        .current_dir(name)
-        .output()?;
-
-    if !output.status.success() {
-        spinner.error("Failed");
-        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
-    }
-    spinner.stop("App containers started");
-
-    Ok(())
-}
-
-fn execute_app_migrations(name: &str) -> io::Result<()> {
-    let spinner = cliclack::spinner();
-    spinner.start("Executing app migrations...");
-
-    let output = process::Command::new("docker")
-        .args([
-            "compose",
-            "exec",
-            "-T",
-            APP_SERVICE.name,
-            "laravel",
-            "migrate",
-        ])
-        .current_dir(name)
-        .output()?;
-
-    if !output.status.success() {
-        spinner.error("Failed");
-        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
-    }
-    spinner.stop("App migrations executed");
 
     Ok(())
 }
