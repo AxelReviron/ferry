@@ -81,10 +81,10 @@ pub fn build_context(app_name: &str, db: &Database) -> Value {
         db_password => crate::DB_PASSWORD,
         db_name => crate::DB_NAME,
         laravel_cli_version => crate::LARAVEL_CLI_VERSION,
-        cargo_registry_volume_name => crate::CARGO_REGISTRY_VOLUME.name,
-        cargo_registry_volume_path => crate::CARGO_REGISTRY_VOLUME.path,
-        cargo_build_volume_name => crate::CARGO_BUILD_VOLUME.name,
-        cargo_build_volume_path => crate::CARGO_BUILD_VOLUME.path,
+        cargo_registry_volume_name => crate::containers::CARGO_REGISTRY_VOLUME.name,
+        cargo_registry_volume_path => crate::containers::CARGO_REGISTRY_VOLUME.path,
+        cargo_build_volume_name => crate::containers::CARGO_BUILD_VOLUME.name,
+        cargo_build_volume_path => crate::containers::CARGO_BUILD_VOLUME.path,
     }
 }
 

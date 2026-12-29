@@ -17,6 +17,7 @@ todo = "warn"
 unimplemented = "warn"
 
 [dependencies]
+anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 cliclack = "0.5.8"
 console = "0.16.8"

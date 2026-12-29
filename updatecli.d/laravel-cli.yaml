@@ -8,6 +8,7 @@ scms:
       owner: AxelReviron
       repository: ferry
       branch: main
+      username: x-access-token
       token: '{{ requiredEnv "GITHUB_TOKEN" }}'
       commitusingapi: true
 

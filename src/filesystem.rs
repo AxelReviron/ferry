@@ -1,33 +1,32 @@
-use crate::helper::fail;
 use std::fs::{Metadata, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::{env, fs};
+use std::{env, fs, io};
 
 pub struct User {
     pub uid: String,
     pub gid: String,
 }
 
-pub fn get_user() -> User {
-    let current_dir: PathBuf = get_current_dir();
-    let current_dir_meta: Metadata = get_current_dir_metadata(&current_dir);
+pub fn get_user() -> io::Result<User> {
+    let current_dir: PathBuf = get_current_dir()?;
+    let current_dir_meta: Metadata = get_current_dir_metadata(&current_dir)?;
     let uid = current_dir_meta.uid();
     let gid = current_dir_meta.gid();
 
-    User {
+    Ok(User {
         uid: format!("{uid}"),
         gid: format!("{gid}"),
-    }
+    })
 }
 
-pub fn get_current_dir() -> PathBuf {
+pub fn get_current_dir() -> io::Result<PathBuf> {
     env::current_dir()
-        .unwrap_or_else(|e| fail(&format!("Could not get current directory path: {e}")))
+        .map_err(|e| io::Error::other(format!("Could not get current directory path: {e}")))
 }
 
-pub fn append_to_file(path: &Path, content: &str) -> std::io::Result<()> {
+pub fn append_to_file(path: &Path, content: &str) -> io::Result<()> {
     let mut file = OpenOptions::new().append(true).open(path)?;
     writeln!(file)?;
     writeln!(file, "{content}")?;
@@ -35,11 +34,11 @@ pub fn append_to_file(path: &Path, content: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn replace_file_content(path: &Path, search: &str, replace: &str) -> std::io::Result<()> {
+pub fn replace_file_content(path: &Path, search: &str, replace: &str) -> io::Result<()> {
     let content = fs::read_to_string(path)?;
 
     if content.matches(search).count() != 1 {
-        return Err(std::io::Error::other(format!(
+        return Err(io::Error::other(format!(
             "expected exactly one `{search}` in {}",
             path.display()
         )));
@@ -50,9 +49,9 @@ pub fn replace_file_content(path: &Path, search: &str, replace: &str) -> std::io
     Ok(())
 }
 
-fn get_current_dir_metadata(current_dir: &Path) -> Metadata {
+fn get_current_dir_metadata(current_dir: &Path) -> io::Result<Metadata> {
     fs::metadata(current_dir)
-        .unwrap_or_else(|e| fail(&format!("Could not get current dir metadata: {e}")))
+        .map_err(|e| io::Error::other(format!("Could not get current dir metadata: {e}")))
 }
 
 #[cfg(test)]

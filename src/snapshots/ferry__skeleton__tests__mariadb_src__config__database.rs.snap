@@ -1,5 +1,5 @@
 ---
-source: src/main.rs
+source: src/skeleton.rs
 expression: fixture_replaced
 ---
 use laravel::config::database::{ConnectionConfig, Database};
@@ -11,8 +11,8 @@ fn database(env: &Env) -> Database {
 
     database
         .add_connection(
-            "postgres",
-            ConnectionConfig::new("postgres://laravel:laravel@db:5432/laravel"),
+            "mariadb",
+            ConnectionConfig::new("mariadb://laravel:laravel@db:3306/laravel"),
         )
         .apply_env(env);
 

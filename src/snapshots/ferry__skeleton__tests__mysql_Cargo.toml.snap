@@ -1,5 +1,5 @@
 ---
-source: src/main.rs
+source: src/skeleton.rs
 expression: fixture_replaced
 ---
 [package]
