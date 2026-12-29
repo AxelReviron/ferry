@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/AxelReviron/ferry/compare/v0.1.2...v0.2.0) - 2026-12-29
+
+### Added
+
+- clean up app directory and containers when ferry new fails ([a873c65](https://github.com/AxelReviron/ferry/commit/a873c6518e6bb3889b4a7c4907d66bc73f5c9c93))
+
+### Other
+
+- move skeleton configuration to its own module ([797dedb](https://github.com/AxelReviron/ferry/commit/797dedb7681fe41070cb8fb92fccb0b801e271aa))
+- split autodiscovery into cargo and GitHub Actions manifests ([5c914d5](https://github.com/AxelReviron/ferry/commit/5c914d57bdb2f092feefbf9eba6d3b477524615a))
+- move the banner to its own module ([35d437c](https://github.com/AxelReviron/ferry/commit/35d437c251ce78042839f419eedcdcf4af0fa6fc))
+- move container commands to a module and handle spinners in the caller ([0c4ddcf](https://github.com/AxelReviron/ferry/commit/0c4ddcf79b90a49eaee61de995c43830f2345bb2))
+- propagate errors to main with anyhow context ([9e333cc](https://github.com/AxelReviron/ferry/commit/9e333ccc1464c7aa9d713e92511f7963e5844e47))
+- return errors instead of exiting the process ([b5c3251](https://github.com/AxelReviron/ferry/commit/b5c325123f88fc6499299f2daab601493958b05c))
+- track laravel cli version with updatecli ([610007b](https://github.com/AxelReviron/ferry/commit/610007b530af21f0ad56e1ae947b8a800bab04de))
+- remove the default database claim from the readme ([e1253f9](https://github.com/AxelReviron/ferry/commit/e1253f9b97ddf7f242b15823ff420d6f78b088a5))
+- move contributing guide to CONTRIBUTING.md ([41d9450](https://github.com/AxelReviron/ferry/commit/41d9450df493f595966788444b54091ae7558d4b))
+
 ## [0.1.2](https://github.com/AxelReviron/ferry/compare/v0.1.1...v0.1.2) - 2026-12-20
 
 ### Other
