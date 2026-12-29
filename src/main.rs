@@ -4,6 +4,7 @@ mod containers;
 mod filesystem;
 mod helper;
 mod preflight;
+mod skeleton;
 mod template;
 
 use crate::cli::{Cli, Command, Database};
@@ -22,7 +23,6 @@ struct Service {
 
 const APP_HTTP_PORT: u16 = 8000;
 const VITE_PORT: u16 = 5173;
-
 const APP_SERVICE: Service = Service {
     name: "app",
     ports: &[APP_HTTP_PORT, VITE_PORT],
@@ -31,13 +31,6 @@ const LARAVEL_CLI_VERSION: &str = "0.5.5";
 const DB_USER: &str = "laravel";
 const DB_PASSWORD: &str = "laravel";
 const DB_NAME: &str = "laravel";
-const VITE_HOST_SEARCH: &str = "host: 'localhost',";
-const VITE_HOST_REPLACE: &str = "host: '0.0.0.0',\n        hmr: { host: 'localhost' },";
-const ENV_DB_CONNECTION_SEARCH: &str = "DB_CONNECTION=postgres";
-const ENV_DATABASE_URL_SEARCH: &str = "DATABASE_URL=postgres://postgres@127.0.0.1/laravel";
-const CARGO_DB_FEATURE_SEARCH: &str = "database-postgres";
-const DB_CONFIG_CONNECTION_SEARCH: &str = "\"postgres\",";
-const DB_CONFIG_URL_SEARCH: &str = "\"postgres://postgres@127.0.0.1/laravel\"";
 
 fn main() {
     let cli = Cli::parse();
@@ -54,7 +47,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::New { name, db } => create_project(name, db),
         Command::Up => {
             // TODO: Get compose path from cmd arg
-            // start_project();
+            // containers::start_containers(name)
             Ok(())
         }
         Command::Down => {
@@ -141,9 +134,9 @@ fn scaffold_app(
         },
     )?;
 
-    add_host_user_to_env(name, user).context("Could not update the .env file")?;
+    skeleton::add_host_user_to_env(name, user).context("Could not update the .env file")?;
 
-    configure_database(name, db).context("Could not configure the database")?;
+    skeleton::configure_database(name, db).context("Could not configure the database")?;
 
     for template in templates {
         let path = Path::new(name).join(template.name);
@@ -152,9 +145,7 @@ fn scaffold_app(
             .with_context(|| format!("Could not write {}", path.display()))?;
     }
 
-    let vite_config_path = Path::new(name).join("vite.config.ts");
-    filesystem::replace_file_content(&vite_config_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
-        .context("Could not update vite.config.ts")?;
+    skeleton::configure_vite(name).context("Could not update vite.config.ts")?;
 
     helper::with_spinner("Starting containers...", "App containers started", |_| {
         containers::start_containers(name).context("Could not start app containers")
@@ -263,89 +254,13 @@ fn validate_app_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn add_host_user_to_env(name: &str, user: &User) -> io::Result<()> {
-    let env_path = Path::new(name).join(".env");
-    let env_example_path = Path::new(name).join(".env.example");
-
-    let uid = &user.uid;
-    let gid = &user.gid;
-
-    filesystem::append_to_file(&env_path, &format!("HOST_UID={uid}\nHOST_GID={gid}"))?;
-
-    filesystem::append_to_file(
-        &env_example_path,
-        "# Your user and group ids (`id -u` and `id -g`)\nHOST_UID=\nHOST_GID=",
-    )?;
-
-    Ok(())
-}
-
 fn stop_project() {
     println!("Down");
-}
-
-fn configure_database(name: &str, db: &Database) -> io::Result<()> {
-    for file in [".env", ".env.example"] {
-        let env_path = Path::new(name).join(file);
-
-        filesystem::replace_file_content(
-            &env_path,
-            ENV_DB_CONNECTION_SEARCH,
-            &format!("DB_CONNECTION={db}"),
-        )?;
-        filesystem::replace_file_content(
-            &env_path,
-            ENV_DATABASE_URL_SEARCH,
-            &format!("DATABASE_URL={}", db.url()),
-        )?;
-    }
-
-    let cargo_path = Path::new(name).join("Cargo.toml");
-
-    filesystem::replace_file_content(&cargo_path, CARGO_DB_FEATURE_SEARCH, db.cargo_feature())?;
-
-    let db_config_path = Path::new(name).join("src/config/database.rs");
-
-    filesystem::replace_file_content(
-        &db_config_path,
-        DB_CONFIG_CONNECTION_SEARCH,
-        &format!("\"{db}\","),
-    )?;
-
-    filesystem::replace_file_content(
-        &db_config_path,
-        DB_CONFIG_URL_SEARCH,
-        &format!("\"{}\"", db.url()),
-    )?;
-
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::create_dir_all;
-    use tempfile::tempdir;
-
-    fn copy_fixtures(destination: &Path, files: &[&str]) {
-        let root_path = Path::new(env!("CARGO_MANIFEST_DIR"));
-
-        for &file in files {
-            let parent = Path::new(file)
-                .parent()
-                .expect("a fixture path should have a parent");
-
-            create_dir_all(destination.join(parent)).unwrap_or_else(|e| {
-                panic!("should be able to create the parent dir of {file}: {e}")
-            });
-
-            fs::copy(
-                root_path.join("tests/fixtures/skeleton").join(file),
-                destination.join(file),
-            )
-            .unwrap_or_else(|e| panic!("should be able to copy fixture {file}: {e}"));
-        }
-    }
 
     #[test]
     fn it_does_not_accept_invalid_app_name() {
@@ -366,85 +281,6 @@ mod tests {
                 validate_app_name(name).is_ok(),
                 "{name:?} should be accepted"
             );
-        }
-    }
-
-    #[test]
-    fn it_configures_vite_config() {
-        let fixture: &str = "vite.config.ts";
-        let tmp_dir = tempdir().expect("should be able to create temp dir");
-        let tmp_dir_path = tmp_dir.path();
-
-        copy_fixtures(tmp_dir_path, &[fixture]);
-
-        let fixture_path = tmp_dir_path.join(fixture);
-
-        filesystem::replace_file_content(&fixture_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)
-            .unwrap_or_else(|_| panic!("{VITE_HOST_SEARCH} should be found once in the fixture"));
-
-        let fixture_replaced = fs::read_to_string(fixture_path)
-            .unwrap_or_else(|_| panic!("should be able to read temp {fixture}"));
-
-        insta::assert_snapshot!(format!("configured_{fixture}"), fixture_replaced);
-    }
-
-    #[test]
-    fn it_configures_env_with_host_user_infos() {
-        let fixtures: [&str; 2] = [".env", ".env.example"];
-        let tmp_dir = tempdir().expect("should be able to create temp dir");
-        let tmp_dir_path = tmp_dir.path();
-        let tmp_dir_name = tmp_dir_path
-            .to_str()
-            .expect("path should be a valid unicode");
-
-        let user = User {
-            uid: "1000".to_string(),
-            gid: "1000".to_string(),
-        };
-
-        copy_fixtures(tmp_dir_path, &fixtures);
-
-        add_host_user_to_env(tmp_dir_name, &user)
-            .expect("should be able to append values to fixture");
-
-        for fixture in fixtures {
-            let fixture_appended = fs::read_to_string(tmp_dir_path.join(fixture))
-                .unwrap_or_else(|_| panic!("should be able to read temp {fixture}"));
-
-            insta::assert_snapshot!(format!("host_user_{fixture}"), fixture_appended);
-        }
-    }
-
-    #[test]
-    fn it_configures_valid_db() {
-        let fixtures_path: [&str; 4] = [
-            "src/config/database.rs",
-            ".env",
-            ".env.example",
-            "Cargo.toml",
-        ];
-
-        for db in Database::value_variants() {
-            let tmp_dir = tempdir().expect("should be able to create temp dir");
-            let tmp_dir_path = tmp_dir.path();
-
-            for fixture in fixtures_path {
-                copy_fixtures(tmp_dir_path, &[fixture]);
-            }
-
-            let tmp_dir_name = tmp_dir_path
-                .to_str()
-                .expect("path should be a valid unicode");
-
-            configure_database(tmp_dir_name, db)
-                .expect("should be able to replace fixtures values");
-
-            for fixture in fixtures_path {
-                let fixture_replaced = fs::read_to_string(tmp_dir_path.join(fixture))
-                    .unwrap_or_else(|_| panic!("should be able to read temp {fixture}"));
-
-                insta::assert_snapshot!(format!("{db}_{fixture}"), fixture_replaced);
-            }
         }
     }
 }
