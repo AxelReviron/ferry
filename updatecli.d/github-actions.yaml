@@ -1,4 +1,5 @@
-name: Ferry dependencies
+name: "chore(deps): bump GitHub Actions"
+pipelineid: github-actions
 
 scms:
   github:
@@ -7,6 +8,7 @@ scms:
       owner: AxelReviron
       repository: ferry
       branch: main
+      username: x-access-token
       token: '{{ requiredEnv "GITHUB_TOKEN" }}'
       commitusingapi: true
 
@@ -14,6 +16,7 @@ actions:
   pr:
     kind: github/pullrequest
     scmid: github
+    title: "chore(deps): bump GitHub Actions"
     spec:
       labels:
         - dependencies
@@ -21,10 +24,8 @@ actions:
 autodiscovery:
   scmid: github
   actionid: pr
-  groupby: individual
+  groupby: all
   crawlers:
-    cargo:
-      rootdir: "."
     github/action:
       rootdir: "."
       digest: true
