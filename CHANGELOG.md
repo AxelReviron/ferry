@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1](https://github.com/AxelReviron/ferry/compare/v0.2.0...v0.2.1) - 2026-12-30
+
+### Other
+
+- deps(github): bump Action release for release-plz/action from ... ([c25928a](https://github.com/AxelReviron/ferry/commit/c25928aa14620a8e8e2bd11510f8bb6967071063))
+- deps(github): bump Action release for release-plz/action from ... ([c545ed0](https://github.com/AxelReviron/ferry/commit/c545ed0b728953afb060a7802f45b6bfa1e47689))
+- deps(docker): bump Rust image to 1.101 ([89d1ae1](https://github.com/AxelReviron/ferry/commit/89d1ae16ca01386bef177aaaab664de17009c3a4))
+- stop building macOS binaries ([919bfe2](https://github.com/AxelReviron/ferry/commit/919bfe25bb37329991ed1449df0dc86bda549d1d))
+
 ## [0.2.0](https://github.com/AxelReviron/ferry/compare/v0.1.2...v0.2.0) - 2026-12-29
 
 ### Added
