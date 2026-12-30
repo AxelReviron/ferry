@@ -28,3 +28,26 @@ ferry up                    # start the project (coming soon)
 ferry down                  # stop the project (coming soon)
 ferry --help
 ```
+
+## Installation on macOS
+
+Prebuilt binaries are only provided for Linux. On macOS, build ferry from source.
+
+### Requirements
+
+- [Rust](https://www.rust-lang.org/tools/install) (stable toolchain, installed with `rustup`)
+- Docker with Docker Compose v2
+
+### Build and install
+
+```sh
+cargo install --git https://github.com/AxelReviron/ferry --locked
+```
+
+To install a specific version, add its tag:
+
+```sh
+cargo install --git https://github.com/AxelReviron/ferry --tag v0.2.0 --locked
+```
+
+The `ferry` binary is installed in `~/.cargo/bin`. Make sure this directory is in your `PATH`.
