@@ -12,9 +12,9 @@ const CARGO_DB_FEATURE_SEARCH: &str = "database-postgres";
 const DB_CONFIG_CONNECTION_SEARCH: &str = "\"postgres\",";
 const DB_CONFIG_URL_SEARCH: &str = "\"postgres://postgres@127.0.0.1/laravel\"";
 
-pub fn add_host_user_to_env(name: &str, user: &User) -> io::Result<()> {
-    let env_path = Path::new(name).join(".env");
-    let env_example_path = Path::new(name).join(".env.example");
+pub fn add_host_user_to_env(app_path: &Path, user: &User) -> io::Result<()> {
+    let env_path = app_path.join(".env");
+    let env_example_path = app_path.join(".env.example");
 
     let uid = &user.uid;
     let gid = &user.gid;
@@ -29,9 +29,9 @@ pub fn add_host_user_to_env(name: &str, user: &User) -> io::Result<()> {
     Ok(())
 }
 
-pub fn configure_database(name: &str, db: &Database) -> io::Result<()> {
+pub fn configure_database(app_path: &Path, db: &Database) -> io::Result<()> {
     for file in [".env", ".env.example"] {
-        let env_path = Path::new(name).join(file);
+        let env_path = app_path.join(file);
 
         filesystem::replace_file_content(
             &env_path,
@@ -45,11 +45,11 @@ pub fn configure_database(name: &str, db: &Database) -> io::Result<()> {
         )?;
     }
 
-    let cargo_path = Path::new(name).join("Cargo.toml");
+    let cargo_path = app_path.join("Cargo.toml");
 
     filesystem::replace_file_content(&cargo_path, CARGO_DB_FEATURE_SEARCH, db.cargo_feature())?;
 
-    let db_config_path = Path::new(name).join("src/config/database.rs");
+    let db_config_path = app_path.join("src/config/database.rs");
 
     filesystem::replace_file_content(
         &db_config_path,
@@ -66,8 +66,8 @@ pub fn configure_database(name: &str, db: &Database) -> io::Result<()> {
     Ok(())
 }
 
-pub fn configure_vite(name: &str) -> io::Result<()> {
-    let vite_config_path = Path::new(name).join("vite.config.ts");
+pub fn configure_vite(app_path: &Path) -> io::Result<()> {
+    let vite_config_path = app_path.join("vite.config.ts");
 
     filesystem::replace_file_content(&vite_config_path, VITE_HOST_SEARCH, VITE_HOST_REPLACE)?;
 
@@ -107,13 +107,10 @@ mod tests {
         let fixture: &str = "vite.config.ts";
         let tmp_dir = tempdir().expect("should be able to create temp dir");
         let tmp_dir_path = tmp_dir.path();
-        let tmp_dir_name = tmp_dir_path
-            .to_str()
-            .expect("path should be a valid unicode");
 
         copy_fixtures(tmp_dir_path, &[fixture]);
 
-        configure_vite(tmp_dir_name).expect("should be able to configure the fixture");
+        configure_vite(tmp_dir_path).expect("should be able to configure the fixture");
 
         let fixture_replaced = fs::read_to_string(tmp_dir_path.join(fixture))
             .unwrap_or_else(|_| panic!("should be able to read temp {fixture}"));
@@ -126,9 +123,6 @@ mod tests {
         let fixtures: [&str; 2] = [".env", ".env.example"];
         let tmp_dir = tempdir().expect("should be able to create temp dir");
         let tmp_dir_path = tmp_dir.path();
-        let tmp_dir_name = tmp_dir_path
-            .to_str()
-            .expect("path should be a valid unicode");
 
         let user = User {
             uid: "1000".to_string(),
@@ -137,7 +131,7 @@ mod tests {
 
         copy_fixtures(tmp_dir_path, &fixtures);
 
-        add_host_user_to_env(tmp_dir_name, &user)
+        add_host_user_to_env(tmp_dir_path, &user)
             .expect("should be able to append values to fixture");
 
         for fixture in fixtures {
@@ -161,15 +155,9 @@ mod tests {
             let tmp_dir = tempdir().expect("should be able to create temp dir");
             let tmp_dir_path = tmp_dir.path();
 
-            for fixture in fixtures_path {
-                copy_fixtures(tmp_dir_path, &[fixture]);
-            }
+            copy_fixtures(tmp_dir_path, &fixtures_path);
 
-            let tmp_dir_name = tmp_dir_path
-                .to_str()
-                .expect("path should be a valid unicode");
-
-            configure_database(tmp_dir_name, db)
+            configure_database(tmp_dir_path, db)
                 .expect("should be able to replace fixtures values");
 
             for fixture in fixtures_path {

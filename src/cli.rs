@@ -1,10 +1,15 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use std::fmt;
 use std::fmt::Formatter;
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(version, about)]
 pub struct Cli {
+    /// Path to the application directory
+    #[arg(short = 'C', long = "path", default_value = ".")]
+    pub path: PathBuf,
+
     #[command(subcommand)]
     pub command: Command,
 }
@@ -18,10 +23,8 @@ pub enum Command {
         db: Option<Database>,
     },
     /// Start existing project
-    #[command(hide = true)]
     Up,
     /// Stop existing project
-    #[command(hide = true)]
     Down,
 }
 

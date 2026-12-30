@@ -1,7 +1,9 @@
+use crate::APP_SERVICE;
 use crate::filesystem::User;
 use crate::template::TemplateFile;
-use crate::{APP_SERVICE, filesystem};
+use std::fs::canonicalize;
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::Stdio;
 use std::{io, process};
 
@@ -21,6 +23,8 @@ pub const CARGO_BUILD_VOLUME: DockerVolume = DockerVolume {
 };
 
 const TOOLS_IMG_NAME: &str = "ferry-tools";
+
+pub(crate) const COMPOSE_FILE: &str = "compose.yml";
 
 fn ensure_cmd_success(output: &process::Output) -> io::Result<()> {
     if !output.status.success() {
@@ -70,16 +74,20 @@ pub fn create_volume(volume_name: &str) -> io::Result<()> {
     ensure_cmd_success(&output)
 }
 
-pub fn run_laravel_new(name: &str, mut on_line: impl FnMut(&str)) -> io::Result<()> {
-    let current_dir = filesystem::get_current_dir()?;
-    let app_volume = format!("{}:/app", current_dir.display());
+pub fn run_laravel_new(
+    base_dir: &Path,
+    name: &str,
+    mut on_line: impl FnMut(&str),
+) -> io::Result<()> {
+    let absolute_path = canonicalize(base_dir)?;
+    let app_volume = format!("{}:/app", absolute_path.display());
 
     let mut child = process::Command::new("docker")
         .args([
             "run",
             "--rm",
             "-v",
-            app_volume.as_str(),
+            &app_volume,
             "-v",
             &format!(
                 "{}:{}",
@@ -120,16 +128,16 @@ pub fn run_laravel_new(name: &str, mut on_line: impl FnMut(&str)) -> io::Result<
     Ok(())
 }
 
-pub fn start_containers(name: &str) -> io::Result<()> {
+pub fn start_containers(path: &Path) -> io::Result<()> {
     let output = process::Command::new("docker")
         .args(["compose", "up", "-d", "--build", "--wait"])
-        .current_dir(name)
+        .current_dir(path)
         .output()?;
 
     ensure_cmd_success(&output)
 }
 
-pub fn run_migrations(name: &str) -> io::Result<()> {
+pub fn run_migrations(path: &Path) -> io::Result<()> {
     let output = process::Command::new("docker")
         .args([
             "compose",
@@ -139,16 +147,25 @@ pub fn run_migrations(name: &str) -> io::Result<()> {
             "laravel",
             "migrate",
         ])
-        .current_dir(name)
+        .current_dir(path)
         .output()?;
 
     ensure_cmd_success(&output)
 }
 
-pub fn remove_containers_and_volumes(name: &str) -> io::Result<()> {
+pub fn remove_containers_and_volumes(path: &Path) -> io::Result<()> {
     let output = process::Command::new("docker")
         .args(["compose", "down", "-v"])
-        .current_dir(name)
+        .current_dir(path)
+        .output()?;
+
+    ensure_cmd_success(&output)
+}
+
+pub fn stop_containers(path: &Path) -> io::Result<()> {
+    let output = process::Command::new("docker")
+        .args(["compose", "down"])
+        .current_dir(path)
         .output()?;
 
     ensure_cmd_success(&output)
