@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0](https://github.com/AxelReviron/ferry/compare/v0.2.1...v0.3.0) - 2026-12-31
+
+### Added
+
+- add up and down commands, and a -C option to target an app directory ([7f8577d](https://github.com/AxelReviron/ferry/commit/7f8577d1f638e738f52f052cf39e679b2a71b76a))
+
 ## [0.2.1](https://github.com/AxelReviron/ferry/compare/v0.2.0...v0.2.1) - 2026-12-30
 
 ### Other
