@@ -14,6 +14,7 @@ use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use cliclack::Select;
 use std::path::Path;
+use std::process::{ExitCode, ExitStatus};
 use std::{fs, io};
 
 struct Service {
@@ -32,33 +33,56 @@ const DB_USER: &str = "laravel";
 const DB_PASSWORD: &str = "laravel";
 const DB_NAME: &str = "laravel";
 
-fn main() {
+fn main() -> ExitCode {
     let cli = Cli::parse();
 
-    if let Err(e) = run(cli) {
-        helper::fail(&format!("{e:#}"));
-    }
+    run(cli).unwrap_or_else(|e| {
+        helper::error(&format!("{e:#}"));
+        ExitCode::FAILURE
+    })
 }
 
-fn run(cli: Cli) -> anyhow::Result<()> {
+fn run(cli: Cli) -> anyhow::Result<ExitCode> {
     ensure_docker_is_ready()?;
 
     match cli.command {
-        Command::New { name, db } => create_project(&cli.path, name, db),
+        Command::New { name, db } => {
+            create_project(&cli.path, name, db)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Up => {
             ensure_project_dir_is_valid(&cli.path)?;
 
             helper::with_spinner("Starting containers...", "App containers started", |_| {
                 containers::start_containers(&cli.path).context("Could not start app containers")
-            })
+            })?;
+
+            Ok(ExitCode::SUCCESS)
         }
         Command::Down => {
             ensure_project_dir_is_valid(&cli.path)?;
 
             helper::with_spinner("Stopping containers...", "App containers stopped", |_| {
                 containers::stop_containers(&cli.path).context("Could not stop app containers")
-            })
+            })?;
+
+            Ok(ExitCode::SUCCESS)
         }
+        Command::External(cmd) => {
+            ensure_project_dir_is_valid(&cli.path)?;
+
+            let status = containers::relay_cmd_to_container(&cli.path, &cmd)
+                .context("Could not relay the command to the app container")?;
+
+            Ok(exit_code_from(status))
+        }
+    }
+}
+
+fn exit_code_from(status: ExitStatus) -> ExitCode {
+    match status.code() {
+        Some(code) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
+        None => ExitCode::FAILURE,
     }
 }
 

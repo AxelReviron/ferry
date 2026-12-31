@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use std::ffi::OsString;
 use std::fmt;
 use std::fmt::Formatter;
 use std::path::PathBuf;
@@ -26,6 +27,9 @@ pub enum Command {
     Up,
     /// Stop existing project
     Down,
+    /// Command relayed to app container
+    #[command(external_subcommand)]
+    External(Vec<OsString>),
 }
 
 #[derive(ValueEnum, Clone, Debug, PartialEq, Eq)]
@@ -187,11 +191,35 @@ mod tests {
     }
 
     #[test]
-    fn it_does_not_accept_with_invalid_subcommand() {
-        let Err(error) = parse_cli_args(&["create", "demo"]) else {
-            panic!("should not accept create argument")
+    fn it_relays_unknown_subcommands_to_the_container() {
+        let Ok(Cli {
+            command: Command::External(args),
+            ..
+        }) = parse_cli_args(&["artisan", "migrate", "--force"])
+        else {
+            panic!("an unknown subcommand should be relayed to the container")
         };
 
-        assert_eq!(error.kind(), ErrorKind::InvalidSubcommand);
+        let expected: Vec<OsString> = ["artisan", "migrate", "--force"]
+            .map(OsString::from)
+            .to_vec();
+
+        assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn it_keeps_options_after_the_subcommand_for_the_relayed_command() {
+        let Ok(Cli {
+            path,
+            command: Command::External(args),
+        }) = parse_cli_args(&["artisan", "-C", "foo"])
+        else {
+            panic!("an unknown subcommand should be relayed to the container")
+        };
+
+        let expected: Vec<OsString> = ["artisan", "-C", "foo"].map(OsString::from).to_vec();
+
+        assert_eq!(args, expected);
+        assert_eq!(path, PathBuf::from("."));
     }
 }

@@ -34,8 +34,14 @@ ferry --help
 To run a command in another directory, pass `-C <path>` before it:
 
 ```sh
-ferry -C ~/projects new my-app  # create the app in ~/projects/my-app
-ferry -C ~/projects/my-app up   # start an app from anywhere
+ferry -C ~/projects new my-app # create the app in ~/projects/my-app
+ferry -C ~/projects/my-app up  # start an app from anywhere
+```
+
+Any other command runs inside the app container:
+
+```sh
+ferry laravel migrate # run a Laravel command
 ```
 
 ## Installation on macOS
