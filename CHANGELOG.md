@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0](https://github.com/AxelReviron/ferry/compare/v0.3.0...v0.4.0) - 2026-12-31
+
+### Added
+
+- relay unknown commands to the app container ([a310d0e](https://github.com/AxelReviron/ferry/commit/a310d0e42e4c2ac211cac58d5bdf852f3d2f9baf))
+
 ## [0.3.0](https://github.com/AxelReviron/ferry/compare/v0.2.1...v0.3.0) - 2026-12-31
 
 ### Added
