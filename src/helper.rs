@@ -1,9 +1,7 @@
 use cliclack::ProgressBar;
-use std::process;
 
-pub fn fail(message: &str) -> ! {
+pub fn error(message: &str) {
     let _ = cliclack::log::error(message);
-    process::exit(1)
 }
 
 pub fn warning(message: &str) {

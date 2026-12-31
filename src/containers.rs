@@ -1,10 +1,11 @@
 use crate::APP_SERVICE;
 use crate::filesystem::User;
 use crate::template::TemplateFile;
+use std::ffi::OsString;
 use std::fs::canonicalize;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{ExitStatus, Stdio};
 use std::{io, process};
 
 pub struct DockerVolume {
@@ -25,6 +26,21 @@ pub const CARGO_BUILD_VOLUME: DockerVolume = DockerVolume {
 const TOOLS_IMG_NAME: &str = "ferry-tools";
 
 pub(crate) const COMPOSE_FILE: &str = "compose.yml";
+
+pub fn relay_cmd_to_container(path: &Path, cmd: &[OsString]) -> io::Result<ExitStatus> {
+    let mut command = process::Command::new("docker");
+    command.args(["compose", "exec"]);
+
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        command.arg("-T");
+    }
+
+    command
+        .arg(APP_SERVICE.name)
+        .args(cmd)
+        .current_dir(path)
+        .status()
+}
 
 fn ensure_cmd_success(output: &process::Output) -> io::Result<()> {
     if !output.status.success() {
