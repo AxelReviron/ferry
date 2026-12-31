@@ -21,12 +21,21 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/AxelReviron/ferry/relea
 
 ## Usage
 
+Commands run in the current directory:
+
 ```sh
 ferry new my-app            # create a new project
 ferry new my-app --db mysql # choose another database
-ferry up                    # start the project (coming soon)
-ferry down                  # stop the project (coming soon)
+ferry up                    # start the project
+ferry down                  # stop the project (volumes are kept)
 ferry --help
+```
+
+To run a command in another directory, pass `-C <path>` before it:
+
+```sh
+ferry -C ~/projects new my-app  # create the app in ~/projects/my-app
+ferry -C ~/projects/my-app up   # start an app from anywhere
 ```
 
 ## Installation on macOS

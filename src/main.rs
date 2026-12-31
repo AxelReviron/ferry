@@ -44,18 +44,36 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     ensure_docker_is_ready()?;
 
     match cli.command {
-        Command::New { name, db } => create_project(name, db),
+        Command::New { name, db } => create_project(&cli.path, name, db),
         Command::Up => {
-            // TODO: Get compose path from cmd arg
-            // containers::start_containers(name)
-            Ok(())
+            ensure_project_dir_is_valid(&cli.path)?;
+
+            helper::with_spinner("Starting containers...", "App containers started", |_| {
+                containers::start_containers(&cli.path).context("Could not start app containers")
+            })
         }
         Command::Down => {
-            // TODO: Get compose path from cmd arg
-            stop_project();
-            Ok(())
+            ensure_project_dir_is_valid(&cli.path)?;
+
+            helper::with_spinner("Stopping containers...", "App containers stopped", |_| {
+                containers::stop_containers(&cli.path).context("Could not stop app containers")
+            })
         }
     }
+}
+
+fn ensure_project_dir_is_valid(path: &Path) -> anyhow::Result<()> {
+    let compose_path = path.join(containers::COMPOSE_FILE);
+
+    if !compose_path.exists() {
+        anyhow::bail!(
+            "No {} found in {}. Run this command from your app directory, or pass it with -C <path>.",
+            containers::COMPOSE_FILE,
+            path.display()
+        );
+    }
+
+    Ok(())
 }
 
 fn ensure_docker_is_ready() -> io::Result<()> {
@@ -70,11 +88,17 @@ fn ensure_docker_is_ready() -> io::Result<()> {
     Ok(())
 }
 
-fn create_project(name: Option<String>, db: Option<Database>) -> anyhow::Result<()> {
+fn create_project(
+    base_dir: &Path,
+    name: Option<String>,
+    db: Option<Database>,
+) -> anyhow::Result<()> {
     banner::display_banner();
     let _ = cliclack::intro("Create a new Laravel Rust application");
 
-    let (name, db) = get_app_specs(name, db)?;
+    let (name, db) = get_app_specs(base_dir, name, db)?;
+
+    let app_path = base_dir.join(&name);
 
     ensure_required_ports_are_available()?;
 
@@ -102,11 +126,11 @@ fn create_project(name: Option<String>, db: Option<Database>) -> anyhow::Result<
         )?;
     }
 
-    if let Err(e) = scaffold_app(&name, &db, &user, templates) {
+    if let Err(e) = scaffold_app(base_dir, &app_path, &name, &db, &user, templates) {
         if let Err(cleanup_error) = helper::with_spinner(
             "Cleaning up...",
-            &format!("Removed the {name} directory"),
-            |_| cleanup(&name),
+            &format!("Removed the {} directory", app_path.display()),
+            |_| cleanup(&app_path),
         ) {
             helper::warning(&format!("{cleanup_error:#}"));
         }
@@ -120,6 +144,8 @@ fn create_project(name: Option<String>, db: Option<Database>) -> anyhow::Result<
 }
 
 fn scaffold_app(
+    base_dir: &Path,
+    app_path: &Path,
     name: &str,
     db: &Database,
     user: &User,
@@ -129,42 +155,40 @@ fn scaffold_app(
         "Creating Laravel application...",
         "Laravel application created",
         |spinner| {
-            containers::run_laravel_new(name, |line| spinner.set_message(line))
+            containers::run_laravel_new(base_dir, name, |line| spinner.set_message(line))
                 .context("Could not create the Laravel application")
         },
     )?;
 
-    skeleton::add_host_user_to_env(name, user).context("Could not update the .env file")?;
+    skeleton::add_host_user_to_env(app_path, user).context("Could not update the .env file")?;
 
-    skeleton::configure_database(name, db).context("Could not configure the database")?;
+    skeleton::configure_database(app_path, db).context("Could not configure the database")?;
 
     for template in templates {
-        let path = Path::new(name).join(template.name);
+        let path = app_path.join(template.name);
 
         fs::write(&path, template.content)
             .with_context(|| format!("Could not write {}", path.display()))?;
     }
 
-    skeleton::configure_vite(name).context("Could not update vite.config.ts")?;
+    skeleton::configure_vite(app_path).context("Could not update vite.config.ts")?;
 
     helper::with_spinner("Starting containers...", "App containers started", |_| {
-        containers::start_containers(name).context("Could not start app containers")
+        containers::start_containers(app_path).context("Could not start app containers")
     })?;
 
     helper::with_spinner(
         "Executing app migrations...",
         "App migrations executed",
-        |_| containers::run_migrations(name).context("Could not execute app migrations"),
+        |_| containers::run_migrations(app_path).context("Could not execute app migrations"),
     )?;
 
     Ok(())
 }
 
-fn cleanup(name: &str) -> anyhow::Result<()> {
-    let app_path = Path::new(name);
-
-    if app_path.join("compose.yml").exists() {
-        containers::remove_containers_and_volumes(name)
+fn cleanup(app_path: &Path) -> anyhow::Result<()> {
+    if app_path.join(containers::COMPOSE_FILE).exists() {
+        containers::remove_containers_and_volumes(app_path)
             .context("Could not remove app containers and volumes")?;
     }
 
@@ -196,7 +220,18 @@ fn ensure_required_ports_are_available() -> io::Result<()> {
     Ok(())
 }
 
-fn get_app_specs(name: Option<String>, db: Option<Database>) -> io::Result<(String, Database)> {
+fn get_app_specs(
+    base_dir: &Path,
+    name: Option<String>,
+    db: Option<Database>,
+) -> io::Result<(String, Database)> {
+    if !base_dir.is_dir() {
+        return Err(io::Error::other(format!(
+            "{} does not exist or is not a directory",
+            base_dir.display()
+        )));
+    }
+
     let name = match name {
         Some(name) => name,
         None => cliclack::input("What is your application name?")
@@ -207,9 +242,12 @@ fn get_app_specs(name: Option<String>, db: Option<Database>) -> io::Result<(Stri
 
     validate_app_name(&name).map_err(io::Error::other)?;
 
-    if Path::new(&name).exists() {
+    let app_path = base_dir.join(&name);
+
+    if app_path.exists() {
         return Err(io::Error::other(format!(
-            "A directory named {name} already exists"
+            "A directory named {} already exists",
+            app_path.display()
         )));
     }
 
@@ -252,10 +290,6 @@ fn validate_app_name(name: &str) -> Result<(), String> {
     }
 
     Ok(())
-}
-
-fn stop_project() {
-    println!("Down");
 }
 
 #[cfg(test)]
