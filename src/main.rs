@@ -113,10 +113,12 @@ fn ensure_project_dir_is_valid(path: &Path) -> anyhow::Result<()> {
     let compose_path = path.join(containers::COMPOSE_FILE);
 
     if !compose_path.exists() {
+        let shown_path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+
         anyhow::bail!(
             "No {} found in {}. Run this command from your app directory, or pass it with -C <path>.",
             containers::COMPOSE_FILE,
-            path.display()
+            shown_path.display()
         );
     }
 
