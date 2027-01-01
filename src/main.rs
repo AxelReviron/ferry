@@ -59,11 +59,18 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
 
             Ok(ExitCode::SUCCESS)
         }
-        Command::Down => {
+        Command::Down { volumes } => {
             ensure_project_dir_is_valid(&cli.path)?;
 
-            helper::with_spinner("Stopping containers...", "App containers stopped", |_| {
-                containers::stop_containers(&cli.path).context("Could not stop app containers")
+            let success_msg = if volumes {
+                "App containers stopped (volumes removed)"
+            } else {
+                "App containers stopped"
+            };
+
+            helper::with_spinner("Stopping containers...", success_msg, |_| {
+                containers::stop_containers(&cli.path, volumes)
+                    .context("Could not stop app containers")
             })?;
 
             Ok(ExitCode::SUCCESS)
@@ -220,7 +227,7 @@ fn scaffold_app(
 
 fn cleanup(app_path: &Path) -> anyhow::Result<()> {
     if app_path.join(containers::COMPOSE_FILE).exists() {
-        containers::remove_containers_and_volumes(app_path)
+        containers::stop_containers(app_path, true)
             .context("Could not remove app containers and volumes")?;
     }
 

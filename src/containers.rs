@@ -177,20 +177,16 @@ pub fn run_migrations(path: &Path) -> io::Result<()> {
     ensure_cmd_success(&output)
 }
 
-pub fn remove_containers_and_volumes(path: &Path) -> io::Result<()> {
-    let output = process::Command::new("docker")
-        .args(["compose", "down", "-v"])
-        .current_dir(path)
-        .output()?;
+pub fn stop_containers(path: &Path, remove_volumes: bool) -> io::Result<()> {
+    let mut command = process::Command::new("docker");
 
-    ensure_cmd_success(&output)
-}
+    command.args(["compose", "down"]);
 
-pub fn stop_containers(path: &Path) -> io::Result<()> {
-    let output = process::Command::new("docker")
-        .args(["compose", "down"])
-        .current_dir(path)
-        .output()?;
+    if remove_volumes {
+        command.arg("-v");
+    }
+
+    let output = command.current_dir(path).output()?;
 
     ensure_cmd_success(&output)
 }
