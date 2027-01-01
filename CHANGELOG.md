@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/AxelReviron/ferry/compare/v0.4.0...v0.5.0) - 2027-01-01
+
+### Added
+
+- add --volumes option to down cmd to remove the app volumes ([fb86c01](https://github.com/AxelReviron/ferry/commit/fb86c016d9cb5c9b183eb1bcf6f9fdc769d37e4a))
+- add compose command to relay arguments to docker compose ([447042f](https://github.com/AxelReviron/ferry/commit/447042f5ac3a4418e845300a23d0b38ffac3cf4a))
+
+### Fixed
+
+- show the absolute path when no compose.yml is found ([4a36c46](https://github.com/AxelReviron/ferry/commit/4a36c46bcbaa18dc8941cdceab9091067115ece3))
+- open and close the cliclack frame in up, down and on errors ([b63dc24](https://github.com/AxelReviron/ferry/commit/b63dc24264e55f6b75bbdf50390573b5d9bcdf87))
+
+### Other
+
+- explain relayed commands in ferry --help ([6a9c883](https://github.com/AxelReviron/ferry/commit/6a9c88358f01e595a7f3fa0f8d33733d37035128))
+
 ## [0.4.0](https://github.com/AxelReviron/ferry/compare/v0.3.0...v0.4.0) - 2026-12-31
 
 ### Added
