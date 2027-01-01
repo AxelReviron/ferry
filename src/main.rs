@@ -51,22 +51,45 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Up => {
+            cliclack::intro("Start app")?;
+
             ensure_project_dir_is_valid(&cli.path)?;
 
             helper::with_spinner("Starting containers...", "App containers started", |_| {
                 containers::start_containers(&cli.path).context("Could not start app containers")
             })?;
 
+            cliclack::outro(format!("App available at http://localhost:{APP_HTTP_PORT}"))?;
+
             Ok(ExitCode::SUCCESS)
         }
-        Command::Down => {
+        Command::Down { volumes } => {
+            cliclack::intro("Stop app")?;
+
             ensure_project_dir_is_valid(&cli.path)?;
 
-            helper::with_spinner("Stopping containers...", "App containers stopped", |_| {
-                containers::stop_containers(&cli.path).context("Could not stop app containers")
+            let success_msg = if volumes {
+                "App containers stopped (volumes removed)"
+            } else {
+                "App containers stopped"
+            };
+
+            helper::with_spinner("Stopping containers...", success_msg, |_| {
+                containers::stop_containers(&cli.path, volumes)
+                    .context("Could not stop app containers")
             })?;
 
+            cliclack::outro("Run ferry up to start it again")?;
+
             Ok(ExitCode::SUCCESS)
+        }
+        Command::Compose { args } => {
+            ensure_project_dir_is_valid(&cli.path)?;
+
+            let status = containers::relay_cmd_to_compose(&cli.path, &args)
+                .context("Could not relay the command to docker compose")?;
+
+            Ok(exit_code_from(status))
         }
         Command::External(cmd) => {
             ensure_project_dir_is_valid(&cli.path)?;
@@ -90,10 +113,12 @@ fn ensure_project_dir_is_valid(path: &Path) -> anyhow::Result<()> {
     let compose_path = path.join(containers::COMPOSE_FILE);
 
     if !compose_path.exists() {
+        let shown_path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+
         anyhow::bail!(
             "No {} found in {}. Run this command from your app directory, or pass it with -C <path>.",
             containers::COMPOSE_FILE,
-            path.display()
+            shown_path.display()
         );
     }
 
@@ -212,7 +237,7 @@ fn scaffold_app(
 
 fn cleanup(app_path: &Path) -> anyhow::Result<()> {
     if app_path.join(containers::COMPOSE_FILE).exists() {
-        containers::remove_containers_and_volumes(app_path)
+        containers::stop_containers(app_path, true)
             .context("Could not remove app containers and volumes")?;
     }
 

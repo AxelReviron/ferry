@@ -27,6 +27,14 @@ const TOOLS_IMG_NAME: &str = "ferry-tools";
 
 pub(crate) const COMPOSE_FILE: &str = "compose.yml";
 
+pub fn relay_cmd_to_compose(path: &Path, args: &[OsString]) -> io::Result<ExitStatus> {
+    process::Command::new("docker")
+        .arg("compose")
+        .args(args)
+        .current_dir(path)
+        .status()
+}
+
 pub fn relay_cmd_to_container(path: &Path, cmd: &[OsString]) -> io::Result<ExitStatus> {
     let mut command = process::Command::new("docker");
     command.args(["compose", "exec"]);
@@ -169,20 +177,16 @@ pub fn run_migrations(path: &Path) -> io::Result<()> {
     ensure_cmd_success(&output)
 }
 
-pub fn remove_containers_and_volumes(path: &Path) -> io::Result<()> {
-    let output = process::Command::new("docker")
-        .args(["compose", "down", "-v"])
-        .current_dir(path)
-        .output()?;
+pub fn stop_containers(path: &Path, remove_volumes: bool) -> io::Result<()> {
+    let mut command = process::Command::new("docker");
 
-    ensure_cmd_success(&output)
-}
+    command.args(["compose", "down"]);
 
-pub fn stop_containers(path: &Path) -> io::Result<()> {
-    let output = process::Command::new("docker")
-        .args(["compose", "down"])
-        .current_dir(path)
-        .output()?;
+    if remove_volumes {
+        command.arg("-v");
+    }
+
+    let output = command.current_dir(path).output()?;
 
     ensure_cmd_success(&output)
 }

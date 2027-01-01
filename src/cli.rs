@@ -5,7 +5,11 @@ use std::fmt::Formatter;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(version, about)]
+#[command(
+    version,
+    about,
+    after_help = "Any other command runs inside the app container:\n  ferry laravel migrate\n  ferry cargo add serde\n  ferry sh"
+)]
 pub struct Cli {
     /// Path to the application directory
     #[arg(short = 'C', long = "path", default_value = ".")]
@@ -26,7 +30,18 @@ pub enum Command {
     /// Start existing project
     Up,
     /// Stop existing project
-    Down,
+    Down {
+        /// Also remove the volumes (the database data is lost)
+        #[arg(short, long)]
+        volumes: bool,
+    },
+    /// Relay a command to docker compose
+    #[command(disable_help_flag = true)]
+    Compose {
+        /// Arguments passed to docker compose
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<OsString>,
+    },
     /// Command relayed to app container
     #[command(external_subcommand)]
     External(Vec<OsString>),
@@ -120,11 +135,16 @@ mod tests {
 
     #[test]
     fn it_accepts_down() {
-        let command: &str = "down";
+        let cli: Cli = unwrap_or_panic(parse_cli_args(&["down"]));
 
-        let cli: Cli = unwrap_or_panic(parse_cli_args(&[command]));
+        assert_matches!(cli.command, Command::Down { volumes: false });
+    }
 
-        assert_matches!(cli.command, Command::Down);
+    #[test]
+    fn it_accepts_down_with_volumes_removal() {
+        let cli: Cli = unwrap_or_panic(parse_cli_args(&["down", "-v"]));
+
+        assert_matches!(cli.command, Command::Down { volumes: true });
     }
 
     #[test]
@@ -221,5 +241,20 @@ mod tests {
 
         assert_eq!(args, expected);
         assert_eq!(path, PathBuf::from("."));
+    }
+
+    #[test]
+    fn it_relays_compose_commands_with_their_options() {
+        let Ok(Cli {
+            command: Command::Compose { args },
+            ..
+        }) = parse_cli_args(&["compose", "logs", "-f"])
+        else {
+            panic!("a compose command should be relayed to docker")
+        };
+
+        let expected: Vec<OsString> = ["logs", "-f"].map(OsString::from).to_vec();
+
+        assert_eq!(args, expected);
     }
 }

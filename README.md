@@ -44,6 +44,12 @@ Any other command runs inside the app container:
 ferry laravel migrate # run a Laravel command
 ```
 
+`ferry compose` passes its arguments to Docker Compose, run from the app directory:
+
+```sh
+ferry compose logs -f  # follow the logs
+```
+
 ## Installation on macOS
 
 Prebuilt binaries are only provided for Linux. On macOS, build ferry from source.
