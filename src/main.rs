@@ -51,15 +51,21 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Up => {
+            cliclack::intro("Start app")?;
+
             ensure_project_dir_is_valid(&cli.path)?;
 
             helper::with_spinner("Starting containers...", "App containers started", |_| {
                 containers::start_containers(&cli.path).context("Could not start app containers")
             })?;
 
+            cliclack::outro(format!("App available at http://localhost:{APP_HTTP_PORT}"))?;
+
             Ok(ExitCode::SUCCESS)
         }
         Command::Down { volumes } => {
+            cliclack::intro("Stop app")?;
+
             ensure_project_dir_is_valid(&cli.path)?;
 
             let success_msg = if volumes {
@@ -72,6 +78,8 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 containers::stop_containers(&cli.path, volumes)
                     .context("Could not stop app containers")
             })?;
+
+            cliclack::outro("Run ferry up to start it again")?;
 
             Ok(ExitCode::SUCCESS)
         }

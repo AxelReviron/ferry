@@ -1,7 +1,7 @@
 use cliclack::ProgressBar;
 
 pub fn error(message: &str) {
-    let _ = cliclack::log::error(message);
+    let _ = cliclack::outro_cancel(message);
 }
 
 pub fn warning(message: &str) {
