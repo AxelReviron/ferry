@@ -5,7 +5,7 @@ use std::fmt::Formatter;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version, about, after_help = "Any other command runs inside the app container:\n  ferry laravel migrate\n  ferry cargo add serde\n  ferry sh")]
 pub struct Cli {
     /// Path to the application directory
     #[arg(short = 'C', long = "path", default_value = ".")]
