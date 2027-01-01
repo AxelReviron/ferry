@@ -68,6 +68,14 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
 
             Ok(ExitCode::SUCCESS)
         }
+        Command::Compose { args } => {
+            ensure_project_dir_is_valid(&cli.path)?;
+
+            let status = containers::relay_cmd_to_compose(&cli.path, &args)
+                .context("Could not relay the command to docker compose")?;
+
+            Ok(exit_code_from(status))
+        }
         Command::External(cmd) => {
             ensure_project_dir_is_valid(&cli.path)?;
 

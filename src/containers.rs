@@ -27,6 +27,14 @@ const TOOLS_IMG_NAME: &str = "ferry-tools";
 
 pub(crate) const COMPOSE_FILE: &str = "compose.yml";
 
+pub fn relay_cmd_to_compose(path: &Path, args: &[OsString]) -> io::Result<ExitStatus> {
+    process::Command::new("docker")
+        .arg("compose")
+        .args(args)
+        .current_dir(path)
+        .status()
+}
+
 pub fn relay_cmd_to_container(path: &Path, cmd: &[OsString]) -> io::Result<ExitStatus> {
     let mut command = process::Command::new("docker");
     command.args(["compose", "exec"]);

@@ -27,6 +27,13 @@ pub enum Command {
     Up,
     /// Stop existing project
     Down,
+    /// Relay a command to docker compose
+    #[command(disable_help_flag = true)]
+    Compose {
+        /// Arguments passed to docker compose
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<OsString>,
+    },
     /// Command relayed to app container
     #[command(external_subcommand)]
     External(Vec<OsString>),
@@ -221,5 +228,20 @@ mod tests {
 
         assert_eq!(args, expected);
         assert_eq!(path, PathBuf::from("."));
+    }
+
+    #[test]
+    fn it_relays_compose_commands_with_their_options() {
+        let Ok(Cli {
+            command: Command::Compose { args },
+            ..
+        }) = parse_cli_args(&["compose", "logs", "-f"])
+        else {
+            panic!("a compose command should be relayed to docker")
+        };
+
+        let expected: Vec<OsString> = ["logs", "-f"].map(OsString::from).to_vec();
+
+        assert_eq!(args, expected);
     }
 }
