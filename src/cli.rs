@@ -42,6 +42,8 @@ pub enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<OsString>,
     },
+    /// Update ferry to the latest release
+    SelfUpdate,
     /// Command relayed to app container
     #[command(external_subcommand)]
     External(Vec<OsString>),
@@ -145,6 +147,13 @@ mod tests {
         let cli: Cli = unwrap_or_panic(parse_cli_args(&["down", "-v"]));
 
         assert_matches!(cli.command, Command::Down { volumes: true });
+    }
+
+    #[test]
+    fn it_accepts_self_update() {
+        let cli: Cli = unwrap_or_panic(parse_cli_args(&["self-update"]));
+
+        assert_matches!(cli.command, Command::SelfUpdate);
     }
 
     #[test]
