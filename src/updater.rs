@@ -1,4 +1,5 @@
 use anyhow::Context;
+use self_update::backends::github::{Update, UpdateBuilder};
 use self_update::check_interval::UpdateCheckGuard;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -52,18 +53,49 @@ pub fn check_update_daily() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Updates ferry to the latest release.
+/// Returns the installed version, or `None` if ferry was already up to date.
+pub fn update() -> anyhow::Result<Option<String>> {
+    let latest_release = configure_update()
+        .timeout(Duration::from_secs(10))
+        .build()?
+        .is_update_available()?;
+
+    let Some(release) = latest_release else {
+        return Ok(None);
+    };
+
+    let version = release.version().to_string();
+
+    configure_update()
+        .release_tag(format!("v{version}"))
+        .timeout(Duration::from_secs(60))
+        .no_confirm(true)
+        .show_output(false)
+        .build()?
+        .update()?;
+
+    Ok(Some(version))
+}
+
 fn check_update(cache_dir: &Path) -> anyhow::Result<()> {
-    let update = self_update::backends::github::Update::configure()
-        .repo_owner("AxelReviron")
-        .repo_name("ferry")
-        .bin_name("ferry")
-        .current_version(self_update::cargo_crate_version!())
-        .timeout(Duration::from_secs(2))
-        .build()?;
+    let update = configure_update().timeout(Duration::from_secs(2)).build()?;
 
     if let Some(release) = update.is_update_available()? {
         fs::write(cache_dir.join(LATEST_VERSION_FILE), release.version())?;
     }
 
     Ok(())
+}
+
+fn configure_update() -> UpdateBuilder {
+    let mut builder = Update::configure();
+    builder
+        .repo_owner("AxelReviron")
+        .repo_name("ferry")
+        .bin_name("ferry")
+        .bin_path_in_archive("{{ bin }}-{{ target }}/{{ bin }}")
+        .current_version(self_update::cargo_crate_version!());
+
+    builder
 }

@@ -4,9 +4,9 @@ mod containers;
 mod filesystem;
 mod helper;
 mod preflight;
-mod updater;
 mod skeleton;
 mod template;
+mod updater;
 
 use crate::cli::{Cli, Command, Database};
 use crate::filesystem::User;
@@ -97,6 +97,24 @@ fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 .context("Could not relay the command to docker compose")?;
 
             Ok(exit_code_from(status))
+        }
+        Command::SelfUpdate => {
+            cliclack::intro("Update ferry")?;
+
+            let installed_version = helper::with_spinner(
+                "Looking for the latest release...",
+                "Release check done",
+                |_| updater::update(),
+            )?;
+
+            let message = match installed_version {
+                Some(version) => format!("Ferry updated to {version}"),
+                None => "Ferry is already up to date".to_string(),
+            };
+
+            cliclack::outro(message)?;
+
+            Ok(ExitCode::SUCCESS)
         }
         Command::External(cmd) => {
             ensure_project_dir_is_valid(&cli.path)?;

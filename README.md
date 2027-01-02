@@ -28,6 +28,7 @@ ferry new my-app            # create a new project
 ferry new my-app --db mysql # choose another database
 ferry up                    # start the project
 ferry down                  # stop the project (volumes are kept)
+ferry self-update           # install the latest release
 ferry --help
 ```
 
