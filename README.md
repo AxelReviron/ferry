@@ -1,8 +1,12 @@
 # Ferry
 
+[![CI](https://github.com/AxelReviron/ferry/actions/workflows/ci.yml/badge.svg)](https://github.com/AxelReviron/ferry/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/AxelReviron/ferry)](https://github.com/AxelReviron/ferry/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A command-line tool that creates and runs [Laravel for Rust](https://laravel.com/rust/docs) applications inside Docker, in the spirit of Laravel Sail.
 
-The tool generates a ready-to-use `Dockerfile` and `compose.yaml`, with database, persistent volumes and cached Cargo builds.
+The tool generates a ready-to-use `Dockerfile` and `compose.yml`, with database, persistent volumes and cached Cargo builds.
 
 ## Installation
 
@@ -48,7 +52,7 @@ ferry laravel migrate # run a Laravel command
 `ferry compose` passes its arguments to Docker Compose, run from the app directory:
 
 ```sh
-ferry compose logs -f  # follow the logs
+ferry compose logs -f # follow the logs
 ```
 
 ## Installation on macOS
