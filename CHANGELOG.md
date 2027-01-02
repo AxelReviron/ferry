@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://github.com/AxelReviron/ferry/compare/v0.5.0...v0.6.0) - 2027-01-02
+
+### Added
+
+- add self-update command ([553a6da](https://github.com/AxelReviron/ferry/commit/553a6daec033965d42e0493257820ad34f009843))
+- notify when a newer ferry release is available ([3578496](https://github.com/AxelReviron/ferry/commit/357849698dc54c0c091abaf44e3567935a6df320))
+
+### Other
+
+- add badges ([6f22854](https://github.com/AxelReviron/ferry/commit/6f22854d30acbee22837e7ef3a5e3e24d626092a))
+- adjust banner style ([d791296](https://github.com/AxelReviron/ferry/commit/d791296d029a6a26cd85886c6eaf9dbd0618cef8))
+
 ## [0.5.0](https://github.com/AxelReviron/ferry/compare/v0.4.0...v0.5.0) - 2027-01-01
 
 ### Added
