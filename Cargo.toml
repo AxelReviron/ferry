@@ -21,8 +21,10 @@ anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 cliclack = "0.5.8"
 console = "0.16.8"
+dirs = "7.0.0"
 minijinja = "3.1.0"
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
+self_update = { version = "1.4.0", features = ["archive-tar", "compression-tar-xz"] }
 
 [dev-dependencies]
 insta = { version = "1.49.0", features = ["filters"] }

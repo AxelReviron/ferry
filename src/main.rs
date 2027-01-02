@@ -4,6 +4,7 @@ mod containers;
 mod filesystem;
 mod helper;
 mod preflight;
+mod updater;
 mod skeleton;
 mod template;
 
@@ -15,7 +16,7 @@ use clap::{Parser, ValueEnum};
 use cliclack::Select;
 use std::path::Path;
 use std::process::{ExitCode, ExitStatus};
-use std::{fs, io};
+use std::{fs, io, thread};
 
 struct Service {
     name: &'static str,
@@ -34,6 +35,12 @@ const DB_PASSWORD: &str = "laravel";
 const DB_NAME: &str = "laravel";
 
 fn main() -> ExitCode {
+    updater::notify_if_update_available();
+
+    thread::spawn(|| {
+        let _ = updater::check_update_daily();
+    });
+
     let cli = Cli::parse();
 
     run(cli).unwrap_or_else(|e| {
